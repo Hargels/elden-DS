@@ -20,7 +20,9 @@ final class ThorPanel {
     /** The game's own map (ThorScreen reads its tiles in the background) */
     interface Art { boolean ready(); Bitmap tile(int key, boolean all); String state(); }
     Art art;
-    interface Host { void act(int action); void graphics(int preset); void fps(int cap); void frameGen(boolean on); void redraw(); void pickImage(); }
+    interface Host { void act(int action); void graphics(int preset); void fps(int cap); void frameGen(boolean on); void redraw(); void pickImage();
+        void test(boolean costs); void option(int i); void driver(boolean asterwake); void threads(boolean on); void lighter(); }
+    ThorSpeed speed; boolean driverOn, driverNow, threadsOn; String driverInfo = "";
 
     static final String[] ACTS = {"Map", "Menu", "First item", "First spell", "Pouch up", "Pouch right", "Pouch down", "Pouch left", "First item + use", "Use item",
             "Next item", "Next spell", "Right weapon", "Left weapon", "Two-hand right", "Two-hand left", "Crouch", "Lock on", "Skill", "Jump"};
@@ -50,7 +52,7 @@ final class ThorPanel {
     Bitmap picture;
 
     int tab;
-    private boolean bosses, editing, editPins;
+    private boolean bosses, editing, speedPage;
     private int edited = -1, openQuest = -1, openRegion = -1;
     private final float[] scroll = new float[5]; private float bottom, reach;
     private float typed0; private String typed; private int typing;   // 1 a button's name, 2 a note; the target in noteAt / edited
@@ -115,7 +117,7 @@ final class ThorPanel {
 
     private static final int TAB = 1, OFF = 2, ACT = 3, EDIT = 4, SLOT = 5, ADD = 6, PICK = 7, RENAME = 8, LEFT = 9, RIGHT = 10, DELETE = 11, DONE = 12, ZOOM = 13, FOLLOW = 14, PIN = 15,
             PICTURE = 16, UNPIN = 17, SIDE = 18, QUEST = 19, STEP = 20, REGION = 21, BOSS = 22, GFX = 23, FPS = 24, GEN = 25, THEME = 26, TOGGLE = 27, NOTE = 28, NOTENEW = 29, NOTEDEL = 30,
-            KEY = 31, MAPAREA = 32, ORDER = 33, FITOFF = 34, REFIT = 35, CLEAR = 36;
+            KEY = 31, MAPAREA = 32, ORDER = 33, FITOFF = 34, REFIT = 35, CLEAR = 36, PAGE = 37, TEST = 38, OPTION = 39, DRIVER = 40, THREADS = 41, LIGHTER = 42;
     private static final String[] TOGGLES = {"notes", "large", "hidebosses", "slim", "hidemap"};
 
     void draw(Canvas canvas, long now) {
@@ -450,8 +452,9 @@ final class ThorPanel {
     static final int[] CAPS = {0, 45, 40, 30, 20};
 
     private void settings(float end) {
-        float y = 10 - scroll[SETTINGS];
-        g.save(); g.clipRect(0, 0, w, end);
+        float y = 116 - scroll[SETTINGS];
+        g.save(); g.clipRect(0, 116, w, end);
+        if (speedPage) { speed(y, end); return; }
         y = head("Graphics", y);
         y = choices(new String[] {"Performance", "Balanced", "Original", "Max"}, GFX, graphics == 3 ? 0 : graphics == 2 ? 1 : graphics == 1 ? 2 : graphics == 0 ? 3 : -1, y, 4);
         if (!graphicsInfo.isEmpty()) { write(graphicsInfo, 40, y + 26, 28, c[6], 0, false, w - 80); y += 40; }
@@ -473,7 +476,45 @@ final class ThorPanel {
         y = wrap("Your notes, pins and buttons are in " + store.dir, 40, y + 4, 27, c[6], w - 80, true);
         g.restore();
         reach = Math.max(0, y + scroll[SETTINGS] - end + 10);
-        // what scrolled under the tabs cannot be touched there: the tabs' zones come later and win
+        pages();   // last: what scrolled under it, or under the tabs, cannot be touched there
+    }
+    private void pages() {
+        rect(0, 0, w, 114, 0, c[0]); zone(0, 0, w, 114, 0, 0);
+        float half = (w - 94) / 2;
+        button(40, 20, 40 + half, 104, "Settings", null, PAGE, 0, !speedPage); button(54 + half, 20, w - 40, 104, "Speed", null, PAGE, 1, speedPage);
+    }
+
+    /** What makes the game faster: the GPU driver, engine switches measured on this device, and what each graphics setting costs here */
+    private void speed(float y, float end) {
+        boolean busy = speed.running();
+        y = head("Now: " + perf, y);
+        y = wrap(busy || !speed.status.isEmpty() ? speed.status : "Stand still somewhere busy, like Limgrave outdoors, then start a test. Nothing is kept unless it helps.", 40, y + 30, 30, busy ? c[5] : c[6], w - 80, true) + 4;
+        if (busy) { button(40, y, w - 40, y + 86, "Stop", null, TEST, 2, true); y += 104; }
+        else {
+            float half = (w - 94) / 2;
+            button(40, y, 40 + half, y + 100, "Test speed options", "about 3 minutes", TEST, 0, false); button(54 + half, y, w - 40, y + 100, "Test graphics costs", "about 4 minutes", TEST, 1, false); y += 118;
+        }
+        y = head("Speed options", y);
+        for (int i = 0; i < speed.options.length; i++) {
+            ThorSpeed.Option o = speed.options[i];
+            y = tick(y, o.name, o.result.isEmpty() ? o.note.isEmpty() ? "Not tested yet" : o.note : o.result, store.on("speed-" + o.key, false), OPTION, i, 0, end);
+        }
+        if (speed.costed) {
+            y = head("What each graphics setting costs here", y + 8);
+            Integer[] order = new Integer[ThorSpeed.FIELDS];
+            for (int i = 0; i < order.length; i++) { int k = i; while (k > 0 && speed.saved[order[k - 1]] < speed.saved[i]) { order[k] = order[k - 1]; k--; } order[k] = i; }
+            for (Integer f : order) {
+                write(EldenGraphics.FIELDS[f], 40, y + 34, 31, c[5], 0, false, w - 320);
+                write(speed.saved[f] < 0.3 ? "about nothing" : String.format(Locale.US, "%.1f ms a frame", speed.saved[f]), w - 40, y + 34, 31, speed.saved[f] >= 0.5 ? c[4] : c[6], 2, false, 0); y += 50;
+            }
+            if (!busy) { y += 8; button(40, y, w - 40, y + 86, "Lower the costliest ones", null, LIGHTER, 0, false); y += 98; }
+        }
+        y = head("From the next start of the game", y + 8);
+        y = tick(y, "Asterwake's GPU driver", driverInfo, driverOn, DRIVER, 0, 0, end);
+        y = tick(y, "Put the game's main threads first", "Fewer long stutters in Asterwake's Thor tests", threadsOn, THREADS, 0, 0, end);
+        g.restore();
+        reach = Math.max(0, y + scroll[SETTINGS] - end + 20);
+        pages();
     }
 
     private void notes(float end) {
@@ -601,13 +642,19 @@ final class ThorPanel {
             case STEP: { ThorStore.Quest q = store.quests.get(a >> 8); toggle(ThorStore.key(q, a & 255)); break; }
             case REGION: openRegion = openRegion == a ? -1 : a; break;
             case BOSS: toggle("boss\t" + store.regions.get(a >> 8).bosses.get(a & 255).flag); break;
-            case GFX: host.graphics(3 - a); break;
-            case FPS: host.fps(CAPS[a]); break;
+            case GFX: if (!speed.running()) host.graphics(3 - a); break;
+            case FPS: if (!speed.running()) host.fps(CAPS[a]); break;
             case GEN: host.frameGen(a == 1); break;
             case THEME: store.put("theme", a); break;
             case TOGGLE: store.put(TOGGLES[a], store.on(TOGGLES[a], a == 0) ? 0 : 1); break;
             case ORDER: store.put("pouch", (store.num("pouch", 0) + 1) % ORDERS.length); tab = HOME; break;
             case CLEAR: store.put("dropped", 0); store.clearDeath(); break;
+            case PAGE: speedPage = a == 1; scroll[SETTINGS] = 0; break;
+            case TEST: if (a == 2) speed.stop("Stopped"); else host.test(a == 1); break;
+            case OPTION: if (!speed.running()) host.option(a); break;
+            case DRIVER: host.driver(!driverOn); break;
+            case THREADS: host.threads(!threadsOn); break;
+            case LIGHTER: host.lighter(); break;
             case REFIT: follow = true; startFit(); break;
             case NOTENEW: type(2, -1, ""); break;
             case NOTE: type(2, a, store.notes.get(a)); break;

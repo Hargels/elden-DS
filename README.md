@@ -97,6 +97,8 @@ Versions **1.00** and **1.17** use separate saves. A PS4 save backup ZIP include
 
 - Second screen (this fork): boss names, places and flags from [EROverlay](https://github.com/soarqin/EROverlay) (MIT, Soar Qin); structure notes from [Eldenmuni](https://github.com/Balemuni/Eldenmuni) (MIT, Balemuni); grace flags and item names checked against [The Grand Archives' table](https://github.com/The-Grand-Archives/Elden-Ring-CT-TGA).
 
+- `assets/thor/turnip-asterwake.zip` (this fork): the Universal v3 Turnip driver from [Asterwake](https://github.com/Link-248/asterwake) 1.3.4, unchanged. Mesa (MIT) with patches by StevenMXZ and others (GPL-3.0); source, build script and [credits](https://github.com/Link-248/asterwake/tree/main/android/tools/thor-turnip/universal) are in that repository.
+
 Elden Native is an unofficial project. See the [runtime source](runtime/), [build guide](BUILDING.md), [testing notes](TESTING.md), and [license](LICENSE).
 
 ### Experimental Mali support

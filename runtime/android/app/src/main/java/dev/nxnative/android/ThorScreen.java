@@ -34,7 +34,7 @@ import java.util.HashSet;
  * pages, ThorData reads the game on a thread of its own, ThorStore keeps what the user makes. Its window takes no key focus, so the gamepad stays with the game.
  * No lambdas here: the classes also go into a patched APK through dx.
  */
-final class ThorScreen implements Application.ActivityLifecycleCallbacks, DisplayManager.DisplayListener, ThorPanel.Host, ThorData.Log {
+final class ThorScreen implements Application.ActivityLifecycleCallbacks, DisplayManager.DisplayListener, ThorPanel.Host, ThorData.Log, ThorSpeed.Host {
     private static final int TICK = 200;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final long born = System.currentTimeMillis() - 5000;   // the process's start: the installer runs in NxApp.onCreate
@@ -45,7 +45,7 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
     private long begun, busyUntil; private boolean refused; private volatile boolean open;
     private File logs;
 
-    static void install(Application app) { app.registerActivityLifecycleCallbacks(new ThorScreen()); }
+    static void install(Application app) { ThorDriver.early(app); app.registerActivityLifecycleCallbacks(new ThorScreen()); }
 
     private static boolean ours(Activity a) { return a instanceof GameActivity && ThorData.TITLE.equals(a.getIntent().getStringExtra("title_id")); }
 
@@ -70,6 +70,10 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
         } catch (IOException | RuntimeException e) { note("second screen: guide lists: " + e); }
         store.load();
         panel = new ThorPanel(store, this);
+        panel.speed = speed = new ThorSpeed(this);
+        for (ThorSpeed.Option o : speed.options) o.result = store.get("result-" + o.key, "");
+        ctl = new File(a.getExternalFilesDir(null), "ctl.txt");   // GameActivity's DM_CTL
+        driverState();
         logs = LogProvider.dir(a);
         int n = 0; for (ThorStore.Region r : store.regions) n += r.bosses.size();
         wanted = new int[n + store.graces.length]; int k = 0;
@@ -130,6 +134,7 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
     }
 
     private void close() {
+        if (speed != null && speed.running()) speed.stop("Stopped: the game left the screen");
         Presentation p = window; window = null; view = null; open = false;
         if (p != null) try { p.dismiss(); } catch (RuntimeException e) { note("second screen: " + e); }
     }
@@ -160,7 +165,7 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
     private void read() {
         long now = SystemClock.uptimeMillis();
         int t = ticks++;
-        if (t % 5 == 0 && data.base == 0 && data.findBase(logs, born)) note("second screen: status on");
+        if (t % 5 == 0 && data.base == 0 && data.findBase(logs, born)) { note("second screen: status on"); ui.postDelayed(kept, 5000); }
         ThorData.Status s = data.status();
         ThorData.Place p = join.feed(s == null || s.hp <= 0 ? null : data.place(now));
         String say = null;
@@ -207,8 +212,9 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
         }
         status = s; place = p;
         if (t % 50 == 49) saver.run();
+        if (s != null && ++seen == 100) ThorDriver.good(game);   // twenty seconds in the world: this driver works
         boolean slow = t % 5 == 0;
-        if (open && (changed || slow || say != null)) ui.post(new Update(s, p, flags, slots, counts, heading, moved, say, slow, changed));
+        if (open && (changed || slow || say != null || speed.running())) ui.post(new Update(s, p, flags, slots, counts, heading, moved, say, slow, changed));
     }
 
     private final class Update implements Runnable {
@@ -223,6 +229,11 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
             boolean draw = changed || say != null || panel.noticeUntil > 0 && now >= panel.noticeUntil;
             if (draw && now >= panel.noticeUntil) panel.noticeUntil = 0;
             if (say != null) panel.say(say, now);
+            if (speed.running()) {
+                float[] v = new float[6]; boolean live = false;
+                try { live = Native.fps(v); } catch (UnsatisfiedLinkError e) { /* stopped below */ }
+                String was = speed.status; speed.feed(now, live, v[0], v[5], p); draw |= !was.equals(speed.status) && panel.tab == ThorPanel.SETTINGS;
+            }
             if (slow) {
                 String was = panel.perf + panel.session + panel.check + panel.graphicsInfo + panel.graphics;
                 perf();
@@ -289,6 +300,75 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
         panel.frameGen = on;
     }
     @Override public void redraw() { if (view != null) view.invalidate(); }
+
+    // ---- speed: switches sent to the running game, and what the next start uses ----
+
+    private ThorSpeed speed; private File ctl; private int seen;
+    @Override public void send(String line) {
+        try (java.io.FileWriter w = new java.io.FileWriter(ctl, true)) { w.write(line + "\n"); } catch (IOException e) { note("second screen: " + e); }
+    }
+    private void sendKept() { for (ThorSpeed.Option o : speed.options) if (store.on("speed-" + o.key, false)) send(o.send(true)); }
+    private final Runnable kept = new Runnable() { @Override public void run() { if (game != null && !speed.running()) sendKept(); } };
+
+    private String indices() {   // the graphics settings in force, a digit each; null while the game does not say
+        String s = null;
+        try { s = Native.erQuality(0); } catch (UnsatisfiedLinkError e) { return null; }
+        return s != null && s.matches("[0-4]{13}.*") ? s.substring(0, 13) : null;
+    }
+    @Override public void field(int field, int index) { try { Native.erQuality(10 + field * 5 + index); } catch (UnsatisfiedLinkError e) { /* not started */ } }
+    @Override public void restore() {
+        if (game == null) return;
+        String v = EldenGraphics.read(game, ThorData.TITLE); int m = EldenGraphics.mode(v);
+        try {
+            if (m != EldenGraphics.CUSTOM) { Native.erQuality(m == 0 ? 6 : m == 1 ? 1 : m == 2 ? 4 : 2); return; }
+            String i = EldenGraphics.indices(v);
+            for (int f = 0; f < i.length(); f++) field(f, i.charAt(f) - '0');
+        } catch (UnsatisfiedLinkError e) { /* not started */ }
+    }
+    @Override public void test(boolean costs) {
+        String base = indices();
+        if (panel.place == null || costs && base == null) { speed.status = "Load your character first, then try again"; return; }
+        try { Native.fpsLimitSet(0); } catch (UnsatisfiedLinkError e) { return; }   // a cap would hide any gain
+        speed.start(costs, base == null ? "" : base, SystemClock.uptimeMillis());
+    }
+    @Override public void finished(boolean costs) {
+        try { Native.fpsLimitSet(panel.cap); } catch (UnsatisfiedLinkError e) { /* gone */ }
+        if (!costs) for (ThorSpeed.Option o : speed.options) {
+            if (o.result.isEmpty()) continue;
+            store.put("result-" + o.key, o.result);
+            if (o.safe) store.put("speed-" + o.key, o.gain ? 1 : 0);   // the others only when the player says so
+            else if (!o.gain) store.put("speed-" + o.key, 0);
+        }
+        if (!costs) { for (ThorSpeed.Option o : speed.options) send(o.send(store.on("speed-" + o.key, false))); }
+        File f = new File(store.dir, "speed-report.txt");
+        try (java.io.FileWriter w = new java.io.FileWriter(f, true)) { w.write(new java.util.Date() + "  " + panel.perf + "  driver " + ThorDriver.name(game) + "\n" + speed.report + "\n"); } catch (IOException e) { note("second screen: " + e); }
+        speed.report.setLength(0);
+    }
+    @Override public void option(int i) {
+        ThorSpeed.Option o = speed.options[i]; boolean on = !store.on("speed-" + o.key, false);
+        store.put("speed-" + o.key, on ? 1 : 0); send(o.send(on));
+    }
+    @Override public void lighter() {
+        String base = indices();
+        if (base == null) return;
+        String v = ThorSpeed.lighter(base, speed.saved);
+        EldenGraphics.save(game, ThorData.TITLE, EldenGraphics.CUSTOM, v);
+        restore();
+        speed.status = v.equals(base) ? "Nothing costs enough here to be worth lowering" : "Lowered. To undo it, pick a graphics preset on the Settings page";
+    }
+    private void driverState() {
+        panel.driverOn = ThorDriver.chosen(game); panel.driverNow = ThorDriver.running();
+        panel.threadsOn = ThorDriver.threads(game);
+        panel.driverInfo = ThorDriver.failed(game) ? "Turned off by itself: the game did not get going with it" : panel.driverNow ? panel.driverOn ? "In use now" : "In use until you restart the game" : panel.driverOn ? "Starts the next time you open the game" : "Built for the Thor's chip. The first start stutters while shaders rebuild";
+    }
+    @Override public void driver(final boolean on) {
+        panel.driverInfo = "Setting it up\u2026";
+        work.post(new Runnable() { @Override public void run() {
+            final String why = ThorDriver.choose(game, on);
+            ui.post(new Runnable() { @Override public void run() { if (game == null) return; driverState(); if (why != null) panel.driverInfo = why; redraw(); } });
+        } });
+    }
+    @Override public void threads(boolean on) { ThorDriver.threads(game, on); driverState(); }
 
     // ---- the user's own map picture: EldenThor/map.jpg, .png or .webp ----
 
