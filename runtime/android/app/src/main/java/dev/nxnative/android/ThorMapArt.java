@@ -25,9 +25,9 @@ final class ThorMapArt {
     /** Bytes by position: the file inside the game package */
     interface Data { void read(long at, byte[] b, int n) throws IOException; }
 
-    static final class Tile { int mask, size; long at; }
+    static final class Tile { int mask, size; long at; private Data from; private Hit hit; }
     private final HashMap<Integer, List<Tile>> tiles = new HashMap<>();
-    private Data data;
+    private boolean data;
     private final ThorData.Log log;
     private int order = -1;
     String problem = "";
@@ -35,47 +35,82 @@ final class ThorMapArt {
     ThorMapArt(ThorData.Log log) { this.log = log; }
 
     static int key(int layer, int level, int x, int y) { return layer << 20 | level << 16 | x << 8 | y; }
-    boolean ready() { return data != null && order >= 0; }
+    boolean ready() { return data && order >= 0; }
     int count() { return tiles.size(); }
 
-    // ---- finding the files ----
+    // ---- finding the files: anything of the map's tiles anywhere in the game, its updates and add-ons, by name ----
 
-    private static final class Found { Nup.Node head, body; }
+    private static final class Hit { Nup nup; File file; Nup.Node node; String path; }
+    private final List<Hit> hits = new ArrayList<>();
+    private final StringBuilder report = new StringBuilder();
+    private int listed;
 
-    void open(File game) {
-        try {
-            String s = game.getPath(); int cut = s.indexOf(".nup:"); if (cut > 0) game = new File(s.substring(0, cut + 4));
-            Nup n = Nup.open(game);
-            List<Nup.Pkg> all = new ArrayList<>();
-            for (Nup.Pkg p : n.of(Nup.UPDATE)) { int i = 0; while (i < all.size() && all.get(i).version > p.version) i++; all.add(i, p); }
-            if (n.base() != null) all.add(n.base());
-            Found f = new Found();
-            StringBuilder seen = new StringBuilder();
-            for (Nup.Pkg p : all) {
-                Nup.Node romfs = n.lookup(p, "romfs");
-                if (romfs == null) continue;
-                for (Nup.Node a : n.children(romfs)) if (a.dir && a.name.equalsIgnoreCase("menu")) find(n, a, "menu/", f, seen, 0);
-                if (f.head != null && f.body != null) break;
-            }
-            if (f.head == null || f.body == null) { log.line("map art: tile files not found; menu holds:" + seen); problem = "The map files were not found in your game copy"; return; }
-            log.line("map art: " + f.head.name + " (" + f.head.size + "), " + f.body.name + " (" + f.body.size + ", codec " + f.body.codec + ")");
-            if (f.body.codec != 0) { problem = "The map files are packed in a way this version cannot read"; return; }
-            final Nup.Source src = Nup.source(game);
-            final long at = f.body.extentOffset, size = f.body.size;
-            index(dcx(n.read(f.head, -1)), new Data() {
-                @Override public void read(long o, byte[] b, int len) throws IOException { if (o < 0 || o + len > size) throw new IOException("outside the tile file"); src.read(at + o, b, 0, len); }
-            });
-        } catch (IOException | RuntimeException | LinkageError e) { log.line("map art: " + e); problem = "The map could not be read from your game copy"; data = null; }
+    /** report: where to write what the game holds when its map is not found (names and sizes only) */
+    void open(File game, File out) {
+        try { search(game); } catch (IOException | RuntimeException | LinkageError e) { say("map art: " + e); if (problem.isEmpty()) problem = "The map could not be read from your game copy"; data = false; }
+        if (ready()) return;
+        if (problem.isEmpty()) problem = "The map could not be read from your game copy";
+        try (java.io.FileOutputStream o = new java.io.FileOutputStream(out)) { o.write(report.toString().getBytes("UTF-8")); log.line("map art: report in " + out); }
+        catch (IOException e) { log.line("map art: no report: " + e); }
     }
-    private void find(Nup n, Nup.Node dir, String path, Found f, StringBuilder seen, int depth) throws IOException {
-        for (Nup.Node c : n.children(dir)) {
-            if (seen.length() < 6000) seen.append(' ').append(path).append(c.name).append(c.dir ? "/" : ":" + c.size);
-            if (c.dir) { if (depth < 2) find(n, c, path + c.name + "/", f, seen, depth + 1); continue; }
-            String s = c.name.toLowerCase(Locale.ROOT);
-            if (!s.contains("71_maptile")) continue;
-            if (s.contains("tpfbhd") && (f.head == null || c.size > f.head.size)) f.head = c;
-            if (s.contains("tpfbdt") && (f.body == null || c.size > f.body.size)) f.body = c;
+    private void say(String s) { log.line(s); report.append(s).append('\n'); }
+
+    private void search(File game) throws IOException {
+        String s = game.getPath(); int cut = s.indexOf(".nup:"); if (cut > 0) game = new File(s.substring(0, cut + 4));
+        List<File> files = new ArrayList<>(); files.add(game);
+        for (Nup n : Nup.companions(game)) files.add(n.file);
+        for (File f : files) {
+            Nup n = Nup.open(f);
+            for (Nup.Pkg p : n.packages) {
+                Nup.Node romfs = n.lookup(p, "romfs");
+                say("map art: package " + p.selector() + (romfs == null ? ", no files" : ""));
+                if (romfs != null) walk(n, f, romfs, "", 0);
+            }
         }
+        say("map art: " + hits.size() + " files named for map tiles");
+        for (int i = 0; i < hits.size() && i < 80; i++) { Hit h = hits.get(i); report.append(h.path).append(' ').append(h.node.size).append(" codec ").append(h.node.codec).append(i < 12 ? " " + start(h) : "").append('\n'); }
+        if (hits.isEmpty()) { problem = "The map files were not found in your game copy"; return; }
+        boolean packed = false;
+        for (Hit h : hits) {
+            String l = h.node.name.toLowerCase(Locale.ROOT);
+            if (l.contains("msk")) continue;
+            Tile t = new Tile();
+            if (l.contains("bhd")) {
+                String stem = h.path.toLowerCase(Locale.ROOT).replace("bhd", "bdt");
+                Hit body = null;
+                for (Hit o : hits) if (o.nup == h.nup && o.path.toLowerCase(Locale.ROOT).equals(stem)) body = o;
+                if (body == null) { say("map art: " + h.path + " has no data beside it"); continue; }
+                if (body.node.codec != 0) { packed = true; say("map art: " + body.path + " is compressed as a whole"); continue; }
+                index(dcx(h.nup.read(h.node, -1)), part(body));
+            } else if (l.contains("bnd")) {
+                if (h.node.codec != 0) { packed = true; say("map art: " + h.path + " is compressed as a whole"); continue; }
+                byte[] b = h.nup.read(h.node, 8 << 20);
+                if (b.length > 3 && b[0] == 'D') { packed = true; say("map art: " + h.path + " is one DCX"); continue; }
+                index(b, part(h));
+            } else if (!l.contains("bdt") && h.node.size < 8 << 20) { t.size = (int) h.node.size; t.hit = h; add(h.node.name, t); }
+        }
+        say("map art: " + tiles.size() + " places on the map");
+        if (tiles.isEmpty()) { problem = packed ? "The map files are packed in a way this version cannot read" : "The map tiles have names this version does not know"; return; }
+        settle();
+    }
+    private void walk(Nup n, File f, Nup.Node dir, String path, int depth) throws IOException {
+        List<Nup.Node> all = n.children(dir);
+        StringBuilder names = new StringBuilder(); int files = 0;
+        for (Nup.Node c : all) {
+            String at = path + c.name;
+            if (c.dir) { if (depth < 7) walk(n, f, c, at + "/", depth + 1); continue; }
+            files++;
+            boolean menu = path.toLowerCase(Locale.ROOT).startsWith("menu");
+            if (files <= (menu ? 400 : depth == 0 ? 60 : 6)) names.append("  ").append(c.name).append(' ').append(c.size);
+            if (c.name.toLowerCase(Locale.ROOT).contains("maptile")) { Hit h = new Hit(); h.nup = n; h.file = f; h.node = c; h.path = at; hits.add(h); }
+        }
+        if (files > 0 && listed++ < 1500) report.append('/').append(path).append(" (").append(files).append(" files)").append(names).append('\n');
+    }
+    private static String start(Hit h) { try { return hex(h.nup.read(h.node, 64), 0, 64); } catch (IOException | RuntimeException e) { return e.toString(); } }
+    private static Data part(Hit h) throws IOException {
+        final Nup.Source src = Nup.source(h.file);
+        final long at = h.node.extentOffset, size = h.node.size;
+        return new Data() { @Override public void read(long o, byte[] b, int len) throws IOException { if (o < 0 || o + len > size) throw new IOException("outside the tile file"); src.read(at + o, b, 0, len); } };
     }
 
     // ---- the archive's index ----
@@ -109,7 +144,7 @@ final class ThorMapArt {
         int used = 0;
         for (int i = 0; i < n; i++) {
             int p = 0x40 + i * step + 8;
-            Tile t = new Tile();
+            Tile t = new Tile(); t.from = d;
             t.size = (int) i64(h, p); p += 8;
             if ((fmt & 0x20) != 0) p += 8;
             if ((fmt & 0x10) != 0) { t.at = i64(h, p); p += 8; } else { t.at = i32(h, p) & 0xFFFFFFFFL; p += 4; }
@@ -117,11 +152,9 @@ final class ThorMapArt {
             int o = i32(h, p), e = o;
             StringBuilder s = new StringBuilder();
             while (e < h.length && (h[e] != 0 || wide && h[e + 1] != 0)) { s.append((char) (h[e] & 255)); e += wide ? 2 : 1; }
-            if (add(s.toString(), t)) used++;
+            if (add(s.toString(), t)) used++; else if (i < 20) report.append("  not a tile: ").append(s).append('\n');
         }
-        log.line("map art: " + used + " of " + n + " files are tiles, " + tiles.size() + " places");
-        if (tiles.isEmpty()) { problem = "The map tiles have names this version does not know"; return; }
-        settle(d);
+        say("map art: " + used + " of " + n + " files are tiles");
     }
 
     /** ...MENU_MapTile_M00_L0_12_30_0000ffff.tpf.dcx: the map, the level, the column, the row from the bottom, and the map fragments it shows */
@@ -156,9 +189,9 @@ final class ThorMapArt {
 
     private static String hex(byte[] b, int o, int n) { StringBuilder s = new StringBuilder(); for (int i = o; i < o + n && i < b.length; i++) s.append(String.format(Locale.ROOT, "%02x", b[i] & 255)); return s.toString(); }
 
-    private byte[] raw(Data d, Tile t) throws IOException {
-        byte[] b = new byte[t.size];
-        d.read(t.at, b, t.size);
+    private byte[] raw(Tile t) throws IOException {
+        byte[] b;
+        if (t.hit != null) b = t.hit.nup.read(t.hit.node, -1); else { b = new byte[t.size]; t.from.read(t.at, b, t.size); }
         b = dcx(b);
         if (b.length < 0x20 || b[0] != 'T' || b[1] != 'P' || b[2] != 'F') throw new IOException("not a TPF: " + hex(b, 0, 32));
         return b;
@@ -173,7 +206,7 @@ final class ThorMapArt {
     }
 
     /** Which order the blocks are kept in: tried on tiles with much on them, the smoothest wins */
-    private void settle(Data d) throws IOException {
+    void settle() throws IOException {
         int[] orders = {0, 1, 2, 3, 4, 5, 6, 17, 18, 19, 20, 21, 22};
         long[] sum = new long[orders.length];
         int done = 0, blocks = 0, good = 0;
@@ -181,8 +214,8 @@ final class ThorMapArt {
         for (int y = 24; y >= 14 && done < 6; y -= 2) for (int x = 12; x < 28 && done < 6; x += 5) {
             Tile t = pick(key(WORLD, 0, x, y), true);
             if (t == null) continue;
-            byte[] b = raw(d, t); int[] w = where(b);
-            if (head == null) { head = hex(b, 0, 64); log.line("map art: a tile unpacks to " + b.length + " bytes, picture " + w[1] + " at " + w[0] + (w[2] == 1 ? " (DDS)" : "") + ": " + head + " | " + hex(b, w[0], 32)); }
+            byte[] b = raw(t); int[] w = where(b);
+            if (head == null) { head = hex(b, 0, 64); say("map art: a tile unpacks to " + b.length + " bytes, picture " + w[1] + " at " + w[0] + (w[2] == 1 ? " (DDS)" : "") + ": " + head + " | " + hex(b, w[0], 32)); }
             if (w[2] == 1) { order = 0; done = 1; break; }
             for (int i = w[0]; i + 16 <= w[0] + w[1] * w[1]; i += 16) { blocks++; if (b[i] != 0) good++; }
             for (int i = 0; i < orders.length; i++) { int[] p = ThorBc7.picture(b, w[0], w[1], orders[i]); sum[i] += p == null ? 1L << 40 : ThorBc7.seams(p, w[1]); }
@@ -194,16 +227,16 @@ final class ThorMapArt {
             for (int i = 1; i < orders.length; i++) if (sum[i] < sum[best]) best = i;
             for (int i = 0; i < orders.length; i++) if (i != best && sum[i] != sum[best] && (next < 0 || sum[i] < sum[next])) next = i;
             StringBuilder s = new StringBuilder(); for (int i = 0; i < orders.length; i++) s.append(' ').append(orders[i]).append('=').append(sum[i]);
-            log.line("map art: block order " + orders[best] + ", modes " + good + "/" + blocks + ", seams" + s);
+            say("map art: block order " + orders[best] + ", modes " + good + "/" + blocks + ", seams" + s);
             if (good < blocks * 0.98 || next >= 0 && sum[best] > sum[next] * 0.9) { problem = "The map tiles are in a picture format this version does not know"; return; }
             order = orders[best];
         }
-        data = d;
+        data = true;
     }
 
     /** A tile's pixels (its size a side = the square root of their number), or null */
     int[] pixels(Tile t) {
-        try { byte[] b = raw(data, t); int[] w = where(b); return ThorBc7.picture(b, w[0], w[1], order); }
+        try { byte[] b = raw(t); int[] w = where(b); return ThorBc7.picture(b, w[0], w[1], order); }
         catch (IOException | RuntimeException e) { log.line("map art: a tile: " + e); return null; }
     }
 }

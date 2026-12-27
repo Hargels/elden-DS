@@ -358,7 +358,7 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
         }
         @Override public void run() {
             if (state == 0) {
-                try { System.loadLibrary("er_dcx"); System.loadLibrary("thormap"); art.open(from); }
+                try { System.loadLibrary("er_dcx"); System.loadLibrary("thormap"); art.open(from, new File(store.dir, "map-report.txt")); }
                 catch (LinkageError e) { note("second screen: map art: " + e); art.problem = "The map reader could not start"; }
                 state = art.ready() ? 1 : 2; ui.post(draw);
                 return;
