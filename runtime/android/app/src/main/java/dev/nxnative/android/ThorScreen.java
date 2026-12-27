@@ -6,11 +6,15 @@ import android.app.Presentation;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.hardware.display.DisplayManager;
 import android.os.BatteryManager;
 import android.os.Bundle;
+import android.os.Environment;
 import android.os.Handler;
+import android.os.HandlerThread;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.view.Display;
@@ -20,51 +24,76 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
+import java.io.File;
+import java.io.IOException;
+import java.util.HashMap;
+import java.util.HashSet;
 
 /**
- * The second screen of a dual-screen handheld (AYN Thor): status, frame rate and touch buttons while Elden Ring runs on the first one. NxApp installs it; it follows
- * GameActivity's life. Its window takes no key focus, so the gamepad stays with the game. No lambdas here: the class also goes into a patched APK through dx.
+ * The second screen of a dual-screen handheld (AYN Thor) while Elden Ring runs on the first one. NxApp installs it; it follows GameActivity's life. ThorPanel draws the
+ * pages, ThorData reads the game on a thread of its own, ThorStore keeps what the user makes. Its window takes no key focus, so the gamepad stays with the game.
+ * No lambdas here: the classes also go into a patched APK through dx.
  */
-final class ThorScreen implements Application.ActivityLifecycleCallbacks, DisplayManager.DisplayListener, Runnable {
+final class ThorScreen implements Application.ActivityLifecycleCallbacks, DisplayManager.DisplayListener, ThorPanel.Host, ThorData.Log {
     private static final int TICK = 200;
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private final ThorPanel panel = new ThorPanel();
-    private final ThorMemory memory = new ThorMemory("/proc/self/mem");
-    private final long born = System.currentTimeMillis() - 5000   /* the process's start: the installer runs in NxApp.onCreate */;
-    private Activity game;
-    private Presentation window;
-    private View view;
-    private DisplayManager displays;
-    private long begun, busyUntil;
-    private int ticks, lastHp = -1;
-    private boolean refused;
+    private final long born = System.currentTimeMillis() - 5000;   // the process's start: the installer runs in NxApp.onCreate
+    private final ThorData data = new ThorData("/proc/self/mem", this);
+    private ThorStore store; private ThorPanel panel;
+    private Handler work; private HandlerThread thread;
+    private Activity game; private Presentation window; private View view; private DisplayManager displays;
+    private long begun, busyUntil; private boolean refused; private volatile boolean open;
+    private File logs;
 
     static void install(Application app) { app.registerActivityLifecycleCallbacks(new ThorScreen()); }
 
-    private static boolean ours(Activity a) { return a instanceof GameActivity && ThorMemory.TITLE.equals(a.getIntent().getStringExtra("title_id")); }
+    private static boolean ours(Activity a) { return a instanceof GameActivity && ThorData.TITLE.equals(a.getIntent().getStringExtra("title_id")); }
 
     @Override public void onActivityResumed(Activity a) {
         if (!ours(a)) return;
         if (game != a) { close(); game = a; }
-        if (begun == 0) begun = SystemClock.elapsedRealtime();
+        if (panel == null) start(a);
         if (displays == null) { displays = (DisplayManager) a.getSystemService(Context.DISPLAY_SERVICE); displays.registerDisplayListener(this, ui); }
         refused = false;
-        open();
-        ui.removeCallbacks(this); ui.post(this);
+        show();
+        work.removeCallbacks(reader); work.post(reader);
+        settings();
     }
-    @Override public void onActivityStopped(Activity a) { if (a == game) { ui.removeCallbacks(this); close(); } }
+
+    private void start(Activity a) {
+        begun = SystemClock.elapsedRealtime();
+        File dir = new File(Environment.getExternalStorageDirectory(), "EldenThor");   // the app has All files access: the folder outlives an uninstall
+        if (!dir.isDirectory() && !dir.mkdirs() || !dir.canWrite()) dir = new File(a.getExternalFilesDir(null), "thor");
+        store = new ThorStore(dir);
+        try {
+            store.guide(a.getAssets().open("thor/quests.txt"), a.getAssets().open("thor/bosses.tsv"), a.getAssets().open("thor/graces.txt"), a.getAssets().open("thor/items.tsv"));
+        } catch (IOException | RuntimeException e) { note("second screen: guide lists: " + e); }
+        store.load();
+        panel = new ThorPanel(store, this);
+        logs = LogProvider.dir(a);
+        int n = 0; for (ThorStore.Region r : store.regions) n += r.bosses.size();
+        wanted = new int[n + store.graces.length]; int k = 0;
+        for (ThorStore.Region r : store.regions) for (ThorStore.Boss b : r.bosses) wanted[k++] = b.flag;
+        for (int g : store.graces) { wanted[k++] = g; graces.add(g); }
+        thread = new HandlerThread("thor-data", android.os.Process.THREAD_PRIORITY_BACKGROUND); thread.start();
+        work = new Handler(thread.getLooper());
+        if (store.on("picture", false)) work.post(loader);
+    }
+
+    @Override public void onActivityStopped(Activity a) { if (a == game) { work.removeCallbacks(reader); close(); work.post(saver); } }
     @Override public void onActivityDestroyed(Activity a) {
         if (a != game) return;
-        ui.removeCallbacksAndMessages(null); close();
+        close();
         if (displays != null) { displays.unregisterDisplayListener(this); displays = null; }
-        memory.close(); game = null;
+        try { store.save(); } catch (IOException e) { note("second screen: not saved: " + e); }   // here, before GameActivity ends the process
+        game = null;
     }
     @Override public void onActivityCreated(Activity a, Bundle b) {}
     @Override public void onActivityStarted(Activity a) {}
     @Override public void onActivityPaused(Activity a) {}
     @Override public void onActivitySaveInstanceState(Activity a, Bundle b) {}
 
-    @Override public void onDisplayAdded(int id) { refused = false; open(); }
+    @Override public void onDisplayAdded(int id) { refused = false; show(); }
     @Override public void onDisplayRemoved(int id) { if (window != null && window.getDisplay().getDisplayId() == id) close(); }
     @Override public void onDisplayChanged(int id) {}
 
@@ -75,7 +104,7 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
         return null;
     }
 
-    private void open() {
+    private void show() {
         if (window != null || refused || game == null || displays == null) return;
         Display d = second();
         if (d == null) return;
@@ -89,7 +118,7 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
             p.setContentView(view);
             p.setCancelable(false);
             p.show();
-            window = p;
+            window = p; open = true;
             note("second screen: shown on display " + d.getDisplayId() + " (" + d.getName() + ")");
         } catch (RuntimeException e) {   // InvalidDisplayException among them: the game goes on with one screen
             window = null; view = null; refused = true;
@@ -98,36 +127,114 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
     }
 
     private void close() {
-        Presentation p = window; window = null; view = null; panel.pressed = ThorPanel.NONE;
+        Presentation p = window; window = null; view = null; open = false;
         if (p != null) try { p.dismiss(); } catch (RuntimeException e) { note("second screen: " + e); }
     }
 
     private static void note(String s) {
         try { Native.note(s); } catch (UnsatisfiedLinkError e) { android.util.Log.i("ThorScreen", s); }
     }
+    @Override public void line(String s) { note("second screen: " + s); }
 
-    /** The status five times a second, the frame rate and battery once; drawn again only when something changed */
-    @Override public void run() {
-        ui.postDelayed(this, TICK);
-        if (window == null || game == null) return;
-        boolean slow = ticks++ % 5 == 0, changed = false;
-        if (slow && memory.base == 0 && memory.findBase(LogProvider.dir(game), born)) note("second screen: status on");
-        ThorMemory.Status s = memory.status();
-        if (s != null) {
-            if (lastHp > 0 && s.hp == 0) { panel.deaths++; changed = true; }
-            lastHp = s.hp;
-        } else lastHp = -1;
-        if (s == null ? panel.status != null : !s.same(panel.status)) { panel.status = s; changed = true; }
-        if (slow) {
-            panel.message = memory.blocked() ? "Status is unavailable in this build" : "Status appears once you are in the world";
-            String was = panel.perf + panel.session;
-            perf();
-            changed |= !was.equals(panel.perf + panel.session);
+    // ---- the data thread ----
+
+    private int[] wanted = new int[0];
+    private final HashSet<Integer> graces = new HashSet<>();
+    private HashSet<Integer> flags; private int[] slots; private HashMap<Integer, Integer> counts;
+    private ThorData.Status status; private ThorData.Place place; private float lastX, lastZ, heading; private boolean moved;
+    private int ticks, headArea;
+
+    private final Runnable saver = new Runnable() { @Override public void run() { try { store.save(); } catch (IOException e) { note("second screen: not saved: " + e); } } };
+
+    /** The status and place five times a second, items once, progress every two seconds */
+    private final Runnable reader = new Runnable() {
+        @Override public void run() {
+            work.postDelayed(this, TICK);
+            try { read(); } catch (RuntimeException e) { if (ticks % 300 == 1) note("second screen: " + e); }
         }
-        if (changed && !panel.dim) view.invalidate();
+    };
+
+    private void read() {
+        long now = SystemClock.uptimeMillis();
+        int t = ticks++;
+        if (t % 5 == 0 && data.base == 0 && data.findBase(logs, born)) note("second screen: status on");
+        ThorData.Status s = data.status();
+        ThorData.Place p = s == null ? null : data.place(now);
+        String say = null;
+        boolean changed = s == null ? status != null : !s.same(status);
+        synchronized (store) {
+            if (s == null) store.away();
+            else {
+                int e = store.runes(s.hp, s.runes);
+                if (e == 1) {
+                    int lost = store.num("dropped", 0);
+                    ThorData.Place at = p != null ? p : place;
+                    store.clearDeath();
+                    if (at != null && lost > 0) store.pin(at.area, ThorStore.PIN_DEATH, at.x, at.z, "Dropped runes: " + ThorPanel.commas(lost));
+                    say = lost > 0 ? "You dropped " + ThorPanel.commas(lost) + " runes" : null;
+                } else if (e == 2) { store.clearDeath(); say = "Your runes are back"; }
+                changed |= e != 0;
+            }
+            if (p != null) {
+                if (headArea != p.area) { headArea = p.area; lastX = p.x; lastZ = p.z; moved = false; }
+                double d = Math.hypot(p.x - lastX, p.z - lastZ);
+                if (d > 1.2) { if (d < 60) { heading = (float) Math.atan2(p.x - lastX, p.z - lastZ); moved = true; } lastX = p.x; lastZ = p.z; }
+                changed |= store.walk(p) || place == null || Math.abs(p.x - place.x) + Math.abs(p.z - place.z) > 0.2f || p.area != place.area;
+            } else changed |= place != null;
+        }
+        if (s != null && t % 5 == 2) {
+            int[] q = data.slots(now); HashMap<Integer, Integer> c = data.counts(now);
+            if (q != null && !java.util.Arrays.equals(q, slots)) { slots = q; changed = true; }
+            if (c != null && !c.equals(counts)) { counts = c; changed = true; }
+        }
+        if (s != null && t % 10 == 4) {
+            HashSet<Integer> f = data.flags(wanted, now);
+            if (f != null && !f.equals(flags)) {
+                if (flags != null && p != null) {
+                    int fresh = 0; for (Integer x : f) if (!flags.contains(x)) fresh++;
+                    if (fresh > 0 && fresh <= 3) for (Integer x : f) if (!flags.contains(x)) {   // more at once is another character's save
+                        boolean g = graces.contains(x);
+                        String name = g ? "Grace" : store.bossNames.get(x);
+                        store.pin(p.area, g ? ThorStore.PIN_GRACE : ThorStore.PIN_BOSS, p.x, p.z, name);
+                        say = g ? "New grace on your map" : "Beaten: " + name;
+                    }
+                }
+                flags = f; changed = true;
+            }
+        }
+        status = s; place = p;
+        if (t % 50 == 49) saver.run();
+        boolean slow = t % 5 == 0;
+        if (open && (changed || slow || say != null)) ui.post(new Update(s, p, flags, slots, counts, heading, moved, say, slow, changed));
     }
 
+    private final class Update implements Runnable {
+        final ThorData.Status s; final ThorData.Place p; final HashSet<Integer> f; final int[] q; final HashMap<Integer, Integer> c; final float h; final boolean m, slow, changed; final String say;
+        Update(ThorData.Status s, ThorData.Place p, HashSet<Integer> f, int[] q, HashMap<Integer, Integer> c, float h, boolean m, String say, boolean slow, boolean changed) {
+            this.s = s; this.p = p; this.f = f; this.q = q; this.c = c; this.h = h; this.m = m; this.say = say; this.slow = slow; this.changed = changed;
+        }
+        @Override public void run() {
+            if (window == null || game == null) return;
+            panel.status = s; panel.place = p; panel.flags = f; panel.slots = q; panel.counts = c; panel.heading = h; panel.moved = m;
+            long now = SystemClock.uptimeMillis();
+            boolean draw = changed || say != null || panel.noticeUntil > 0 && now >= panel.noticeUntil;
+            if (draw && now >= panel.noticeUntil) panel.noticeUntil = 0;
+            if (say != null) panel.say(say, now);
+            if (slow) {
+                String was = panel.perf + panel.session + panel.check + panel.graphicsInfo + panel.graphics;
+                perf();
+                draw |= !was.equals(panel.perf + panel.session + panel.check + panel.graphicsInfo + panel.graphics);
+            }
+            if (draw && !panel.dim) view.invalidate();
+        }
+    }
+
+    private static String word(boolean on) { return on ? "on" : "looking"; }
+
     private void perf() {
+        panel.message = data.blocked() ? "Status is unavailable in this build" : "Status appears once you are in the world";
+        panel.check = "Status " + word(panel.status != null) + "  \u00B7  Map position " + word(data.positionFound()) + "  \u00B7  Bosses and graces " + word(data.flagsFound())
+                + "  \u00B7  Pouch and items " + word(data.itemsFound());
         float[] f = new float[6];
         boolean live = false;
         try { live = Native.fps(f); } catch (UnsatisfiedLinkError e) { /* the host is not loaded yet */ }
@@ -140,65 +247,141 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
         panel.perf = p;
         long min = (SystemClock.elapsedRealtime() - begun) / 60000;
         panel.session = min / 60 + "h " + min % 60 + "m";
+        if (panel.tab == ThorPanel.SETTINGS) settings();
     }
+
+    // ---- settings: the same switches as the in-game panel, kept the same way ----
+
+    private void settings() {
+        panel.cap = Prefs.paceCap(game, ThorData.TITLE);
+        panel.frameGenThere = Lsfg.zero(game) || Lsfg.available(game);
+        panel.frameGen = Lsfg.on(game);
+        String s = null;
+        try { s = Native.erQuality(0); } catch (UnsatisfiedLinkError e) { /* not started */ }
+        boolean ready = s != null && s.length() > 14 && s.charAt(0) != '-';
+        panel.graphics = -1;
+        if (ready) {
+            if (s.charAt(13) == 'O') panel.graphics = 1;
+            else for (int i = 0; i < 4; i++) if (i != 1 && s.startsWith(EldenGraphics.ROWS[i])) panel.graphics = i;
+        }
+        panel.graphicsInfo = ready ? panel.graphics < 0 ? "Custom settings from the main panel are active" : "" : "Ready once the game has loaded";
+    }
+    @Override public void graphics(int preset) {
+        String s;
+        try { s = Native.erQuality(0); } catch (UnsatisfiedLinkError e) { return; }
+        if (s == null || s.length() < 15 || s.charAt(0) == '-') return;
+        EldenGraphics.save(game, ThorData.TITLE, preset, null);
+        Native.erQuality(preset == 0 ? 6 : preset == 1 ? 1 : preset == 2 ? 4 : 2);
+        panel.graphics = preset;
+    }
+    @Override public void fps(int cap) {
+        Prefs.fpsCap(game, ThorData.TITLE, Integer.valueOf(cap));
+        try { Native.fpsLimitSet(cap); } catch (UnsatisfiedLinkError e) { return; }   // 0: the game's own 60
+        panel.cap = cap;
+    }
+    @Override public void frameGen(boolean on) {
+        Prefs.of(game).edit().putBoolean("lsfg", on).commit();
+        try { Lsfg.push(game); } catch (UnsatisfiedLinkError e) { return; }
+        panel.frameGen = on;
+    }
+    @Override public void redraw() { if (view != null) view.invalidate(); }
+
+    // ---- the user's own map picture: EldenThor/map.jpg, .png or .webp ----
+
+    private static final String[] PICTURES = {"map.jpg", "map.png", "map.jpeg", "map.webp"};
+    @Override public void pickImage() {
+        if (panel.picture != null && panel.place != null && store.area(panel.place.area).scale == 0) { panel.startFit(); return; }
+        if (panel.picture != null) { panel.picture = null; store.put("picture", 0); return; }
+        work.post(loader);
+    }
+    private final Runnable loader = new Runnable() {
+        @Override public void run() {
+            Bitmap b = null; boolean any = false;
+            for (String n : PICTURES) {
+                File f = new File(store.dir, n);
+                if (!f.isFile()) continue;
+                any = true;
+                BitmapFactory.Options o = new BitmapFactory.Options(); o.inJustDecodeBounds = true; BitmapFactory.decodeFile(f.getPath(), o);
+                int k = 1; while (Math.max(o.outWidth, o.outHeight) / k > 3000) k *= 2;
+                o = new BitmapFactory.Options(); o.inSampleSize = k; o.inPreferredConfig = Bitmap.Config.RGB_565;
+                try { b = BitmapFactory.decodeFile(f.getPath(), o); } catch (OutOfMemoryError e) { note("second screen: map picture: " + e); }
+                break;
+            }
+            ui.post(new Loaded(b, any));
+        }
+    };
+    private final class Loaded implements Runnable {
+        final Bitmap b; final boolean any;
+        Loaded(Bitmap b, boolean any) { this.b = b; this.any = any; }
+        @Override public void run() {
+            if (b == null) panel.say(any ? "That map picture cannot be opened" : "Put your picture at EldenThor/map.jpg first", SystemClock.uptimeMillis());
+            else {
+                panel.picture = b; store.put("picture", 1);
+                if (panel.place != null && store.area(panel.place.area).scale == 0 && panel.tab == ThorPanel.MAP) panel.startFit();
+            }
+            redraw();
+        }
+    }
+
+    // ---- buttons ----
 
     /** The gamepad that plays as player 1: the buttons here press its keys, so the game sees one controller */
     private int pad() {
         try { for (int id : InputDevice.getDeviceIds()) if (Native.devicePlayer(id) == 0) return id; } catch (UnsatisfiedLinkError e) { /* not started */ }
         return -1;
     }
-
     private final class Key implements Runnable {
         final int pad, code; final boolean down;
         Key(int pad, int code, boolean down) { this.pad = pad; this.code = code; this.down = down; }
         @Override public void run() { Native.key(pad, code, down); }
     }
-
     private void press(int pad, int code, int at, int hold) {
         ui.postDelayed(new Key(pad, code, true), at);
         ui.postDelayed(new Key(pad, code, false), at + hold);
         busyUntil = Math.max(busyUntil, SystemClock.uptimeMillis() + at + hold + 60);
     }
+    private void withTop(int pad, int code) { press(pad, KeyEvent.KEYCODE_BUTTON_Y, 0, 420); press(pad, code, 170, 150); }   // the top face button held, another pressed
 
-    private void act(int what) {
-        if (what == ThorPanel.DIM) { panel.dim = true; return; }
+    @Override public void act(int what) {
         if (SystemClock.uptimeMillis() < busyUntil) return;   // one action at a time
-        int pad = pad();
-        if (pad == -1) { note("second screen: no gamepad is player 1 yet"); return; }
-        switch (what) {
-            case ThorPanel.MAP: press(pad, KeyEvent.KEYCODE_BUTTON_SELECT, 0, 120); break;
-            case ThorPanel.MENU: press(pad, KeyEvent.KEYCODE_BUTTON_START, 0, 120); break;
-            case ThorPanel.ITEM: press(pad, KeyEvent.KEYCODE_DPAD_DOWN, 0, 900); break;    // held: back to the first quick item
-            case ThorPanel.SPELL: press(pad, KeyEvent.KEYCODE_DPAD_UP, 0, 900); break;     // held: back to the first memorized spell
-            case ThorPanel.UP: pouch(pad, KeyEvent.KEYCODE_DPAD_UP); break;
-            case ThorPanel.LEFT: pouch(pad, KeyEvent.KEYCODE_DPAD_LEFT); break;
-            case ThorPanel.RIGHT: pouch(pad, KeyEvent.KEYCODE_DPAD_RIGHT); break;
-            case ThorPanel.DOWN: pouch(pad, KeyEvent.KEYCODE_DPAD_DOWN); break;
+        int p = pad();
+        if (p == -1) { note("second screen: no gamepad is player 1 yet"); return; }
+        switch (what) {   // ThorPanel.ACTS
+            case 0: press(p, KeyEvent.KEYCODE_BUTTON_SELECT, 0, 120); break;
+            case 1: press(p, KeyEvent.KEYCODE_BUTTON_START, 0, 120); break;
+            case 2: press(p, KeyEvent.KEYCODE_DPAD_DOWN, 0, 900); break;    // held: back to the first quick item
+            case 3: press(p, KeyEvent.KEYCODE_DPAD_UP, 0, 900); break;      // held: back to the first memorized spell
+            case 4: withTop(p, KeyEvent.KEYCODE_DPAD_UP); break;
+            case 5: withTop(p, KeyEvent.KEYCODE_DPAD_RIGHT); break;
+            case 6: withTop(p, KeyEvent.KEYCODE_DPAD_DOWN); break;
+            case 7: withTop(p, KeyEvent.KEYCODE_DPAD_LEFT); break;
+            case 8: press(p, KeyEvent.KEYCODE_DPAD_DOWN, 0, 900); press(p, KeyEvent.KEYCODE_BUTTON_X, 1000, 120); break;
+            case 9: press(p, KeyEvent.KEYCODE_BUTTON_X, 0, 120); break;
+            case 10: press(p, KeyEvent.KEYCODE_DPAD_DOWN, 0, 110); break;
+            case 11: press(p, KeyEvent.KEYCODE_DPAD_UP, 0, 110); break;
+            case 12: press(p, KeyEvent.KEYCODE_DPAD_RIGHT, 0, 110); break;
+            case 13: press(p, KeyEvent.KEYCODE_DPAD_LEFT, 0, 110); break;
+            case 14: withTop(p, KeyEvent.KEYCODE_BUTTON_R1); break;
+            case 15: withTop(p, KeyEvent.KEYCODE_BUTTON_L1); break;
+            case 16: press(p, KeyEvent.KEYCODE_BUTTON_THUMBL, 0, 110); break;
+            case 17: press(p, KeyEvent.KEYCODE_BUTTON_THUMBR, 0, 110); break;
+            case 18: press(p, KeyEvent.KEYCODE_BUTTON_L2, 0, 140); break;
+            case 19: press(p, KeyEvent.KEYCODE_BUTTON_A, 0, 110); break;
             default: break;
         }
-    }
-
-    /** The top face button held, a D-pad direction pressed */
-    private void pouch(int pad, int direction) {
-        press(pad, KeyEvent.KEYCODE_BUTTON_Y, 0, 420);
-        press(pad, direction, 170, 150);
     }
 
     private final class Face extends View {
         Face(Context c) { super(c); }
         @Override protected void onSizeChanged(int w, int h, int ow, int oh) { panel.size(w, h); }
-        @Override protected void onDraw(Canvas c) { panel.draw(c); }
+        @Override protected void onDraw(Canvas c) { panel.draw(c, SystemClock.uptimeMillis()); }
         @Override public boolean onTouchEvent(MotionEvent e) {
             int a = e.getActionMasked();
-            if (a == MotionEvent.ACTION_DOWN) {
-                if (panel.dim) { panel.dim = false; panel.pressed = ThorPanel.NONE; invalidate(); return true; }   // the first touch only wakes it
-                panel.pressed = panel.hit(e.getX(), e.getY());
-                if (panel.pressed != ThorPanel.NONE && panel.pressed != ThorPanel.DIM) act(panel.pressed);
-                invalidate();
-            } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
-                if (a == MotionEvent.ACTION_UP && panel.pressed == ThorPanel.DIM && panel.hit(e.getX(), e.getY()) == ThorPanel.DIM) act(ThorPanel.DIM);
-                panel.pressed = ThorPanel.NONE; invalidate();
-            }
+            float spread = e.getPointerCount() > 1 ? (float) Math.hypot(e.getX(0) - e.getX(1), e.getY(0) - e.getY(1)) : 0;
+            if (a == MotionEvent.ACTION_DOWN) panel.touch(0, e.getX(), e.getY(), 0);
+            else if (a == MotionEvent.ACTION_UP) panel.touch(1, e.getX(), e.getY(), 0);
+            else if (a == MotionEvent.ACTION_CANCEL) panel.touch(3, e.getX(), e.getY(), 0);
+            else if (a == MotionEvent.ACTION_MOVE) panel.touch(2, e.getX(), e.getY(), spread);
             return true;
         }
     }

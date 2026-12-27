@@ -95,6 +95,8 @@ Versions **1.00** and **1.17** use separate saves. A PS4 save backup ZIP include
 - [Daedalus](https://github.com/erickmendes22/Elden-Ring-Daedalus-Android) — PlayStation 4 runtime.
 - [MaliBridge](https://github.com/ASEbrahim/MaliBridge) — Experimental Mali GPU compatibility.
 
+- Second screen (this fork): boss names, places and flags from [EROverlay](https://github.com/soarqin/EROverlay) (MIT, Soar Qin); structure notes from [Eldenmuni](https://github.com/Balemuni/Eldenmuni) (MIT, Balemuni); grace flags and item names checked against [The Grand Archives' table](https://github.com/The-Grand-Archives/Elden-Ring-CT-TGA).
+
 Elden Native is an unofficial project. See the [runtime source](runtime/), [build guide](BUILDING.md), [testing notes](TESTING.md), and [license](LICENSE).
 
 ### Experimental Mali support

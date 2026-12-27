@@ -1,0 +1,163 @@
+# Quest guide for the second screen. "= name | start | warning", then one step a line. "[flag]" at a line's end ticks that step by itself.
+= Ranni | Caria Manor, north-west Liurnia | Finish Seluvis before giving Ranni the Fingerslayer Blade
+Get through Caria Manor and beat Royal Knight Loretta [1035500800]
+Speak to Ranni at Ranni's Rise and agree to serve her
+Speak to Blaidd, Iji and Seluvis downstairs, then to Ranni again
+Speak to Blaidd in Siofra River
+Beat Starscourge Radahn at Redmane Castle [1252380800]
+Drop into the crater south of Fort Haight to reach Nokron
+Take the Fingerslayer Blade from Night's Sacred Ground
+Give it to Ranni for the Carian Inverted Statue
+Use the statue in Carian Study Hall and take the Cursemark of Death
+Take the waygate at Renna's Rise to Ainsel River Main
+Pick up Miniature Ranni and talk to it at a grace until it answers
+Beat the Baleful Shadow past Nokstella for the Discarded Palace Key
+Open the chest by Rennala with the key for the Dark Moon Ring
+Cross the Lake of Rot and beat Astel [12040800]
+Go up to Moonlight Altar and give Ranni the ring below the cathedral
+= Millicent | Gowry's Shack, Sellia in Caelid | Talk to her at every stop, she moves on as you progress
+Speak to Gowry near Sellia
+Beat Commander O'Neil in the Swamp of Aeonia [1049380800]
+Give Gowry the needle, then come back for the repaired one
+Give the needle to Millicent at the Church of the Plague
+Speak to her again there, then at Gowry's Shack
+Find the Valkyrie's Prosthesis in the Shaded Castle
+Give it to her at Erdtree-Gazing Hill in Altus
+Beat the Godskin Apostle at Dominula, then speak to her nearby [1042550800]
+Speak to her at the Ancient Snow Valley Ruins
+Speak to her at the Haligtree Prayer Room
+Beat the tree spirit by the Haligtree's Drainage Channel, then reload
+Use a summon sign by the water: gold to help her, red to challenge her
+Speak to her afterwards if you helped
+= Fia, Rogier and D | Roundtable Hold | Needs the Cursemark from Ranni's quest. Keep the Twinned set until Fia's quest is over
+Meet Rogier in Stormveil's chapel
+Beat Godrick and speak to Rogier at the Roundtable [10000800]
+Touch the bloodstain by the giant face under Stormveil, then tell Rogier
+Let Fia hold you and ask to talk in private
+Find the Black Knifeprint in the Black Knife Catacombs for Rogier
+Keep speaking to Fia until she gives you the Weathered Dagger
+Give the dagger to D, then reload the Roundtable
+Look behind the Roundtable's far door for what happened
+Get the Cursemark of Death (Ranni's quest)
+Beat Fia's champions in Deeproot Depths
+Let Fia hold you, then give her the Cursemark
+Enter her dream and beat Fortissax [12030850]
+Take the mending rune
+= Alexander | Stormhill, north of Saintsbridge | Meet him before the Radahn festival ends if you can
+Knock him out of the hole in Stormhill
+Speak to him at the Radahn festival in Redmane Castle
+Speak to him in the arena after the fight [1252380800]
+Free him near Carian Study Hall: oil pot first, then a heavy hit
+Speak to him by the lava lake at Mt. Gelmir
+Summon him for the Fire Giant (optional) [1252520800]
+Accept his duel in Crumbling Farum Azula
+= Nepheli and Kenneth Haight | Stormveil Castle | Never give Nepheli the potion from Seluvis
+Meet Nepheli before Godrick and summon her if you like
+Beat Godrick and speak to her at the Roundtable [10000800]
+Speak to her at the Village of the Albinaurics
+Speak to her below the Roundtable, after hearing Gideon out
+Clear Fort Haight for Kenneth in east Limgrave
+Get the Stormhawk King ashes from the Chapel of Anticipation
+Give the ashes to Nepheli
+Beat Morgott [11000800]
+Find both of them in Godrick's throne room
+= Sellen | Waypoint Ruins, Limgrave | You choose a side at the end
+Beat the pumpkin head in the cellar and become her student
+Find Azur near Hermit Village at Mt. Gelmir
+Show her Comet Azur and take the key she offers
+Find Lusat in Sellia Hideaway
+Beat Starscourge Radahn, then speak to Jerren [1252380800]
+Find her true body under Witchbane Ruins
+Take her glintstone to the hidden cellar near Ranni's Rise
+Pick a side at the signs near the academy's Debate Parlour
+Speak to her in Rennala's library if you sided with her
+= Volcano Manor and Rya | North of Scenic Isle, Liurnia | Do the contracts BEFORE beating Rykard
+Meet Rya in the gazebo and agree to get her necklace
+Buy or take it from Blackguard at Boilprawn Shack
+Give it back, then meet her at the top of the Grand Lift of Dectus
+Speak to Tanith and join the manor
+Do the first contract: Old Knight Istvan
+Do the second contract: Rileigh the Idle
+Do the last contract: Juno Hoslow
+Find the Serpent's Amnion in the manor and show Rya
+Decide what to do with Tanith's tonic
+Beat Rykard [16000800]
+Look for Rya's letter and speak to Tanith
+= Varre | The First Step, Limgrave | -
+Speak to him at the start of the game
+Beat Godrick, then find him at Rose Church [10000800]
+Invade three times, or beat Magnus at Writheblood Ruins
+Soak the cloth in a maiden's blood, such as at the Church of Inhibition
+Take the medal: it leads to Mohgwyn Palace
+Use the red sign near the palace to fight him
+= Goldmask and Corhyn | Roundtable Hold | Do the Leyndell steps before the Erdtree burns. One step needs 37 Intelligence
+Meet Corhyn at the Roundtable
+Find Corhyn on the road in north Altus
+Find Goldmask on the broken bridge nearby and tell Corhyn
+Find both near the coliseum in Leyndell
+Read the message by the Radagon statue and cast Law of Regression
+Tell Goldmask, then Corhyn
+Meet them at Stargazers' Ruins on the Mountaintops
+Find Goldmask in the Ashen Capital and take the mending rune
+= Dung Eater | Roundtable Hold | Give the Seedbed Curses before the Erdtree burns
+Find a Seedbed Curse, such as in Leyndell
+Speak to the Dung Eater in the Roundtable's back room
+Take his key and free him in the sewers under Leyndell
+Beat him at the outer moat near the capital
+Speak to him at the Roundtable, then in his cell
+Give him five Seedbed Curses for the mending rune
+= Hyetta | Lake-Facing Cliffs, Liurnia | The Frenzied Flame takes over your ending
+Finish Irina and Edgar's quest first
+Give her a Shabriri Grape at Lake-Facing Cliffs
+Give her another at the Purified Ruins
+Give her another at Gate Town Bridge
+Beat Vyke by the Church of Inhibition for the Fingerprint Grape
+Give it to her at Bellum Church
+Meet her at the Frenzied Flame's door far below Leyndell
+= Irina and Edgar | Bridge of Sacrifice, Weeping Peninsula | -
+Take Irina's letter
+Give it to Edgar at the top of Castle Morne
+Beat the Leonine Misbegotten [1043300800]
+Speak to Edgar, then go back to Irina
+Beat Edgar when he invades at Revenger's Shack in Liurnia
+= Boc | Near Agheel Lake North, Limgrave | Avoid giving him a Larval Tear if you want him to stay
+Hit the talking bush
+Meet him in Coastal Cave and clear it for his sewing needle
+Give it to him at the cave
+Meet him in Liurnia, then at graces further on
+Find the Gold Sewing Needle and give it to him
+Play the "You're beautiful" pate for him near Leyndell
+= Latenna | Slumbering Wolf's Shack, Liurnia | -
+Get the medallion half from Albus in the Village of the Albinaurics
+Speak to Latenna past Lakeside Crystal Cave
+Get the other half from Castle Sol
+Reach the Consecrated Snowfield
+Summon her at the Apostate Derelict
+= Roderika | Stormhill Shack | Speak to her before you go deep into Liurnia
+Speak to her until she gives you a spirit ash
+Bring the Chrysalids' Memento from Stormveil
+Meet her at the Roundtable
+Go between her and Hewg until she becomes a spirit tuner
+= Diallos and Jarburg | Roundtable Hold | -
+Speak to Diallos at the Roundtable
+Find him at the Academy Gate Town
+Speak to him at the Roundtable again
+Meet him at Volcano Manor
+Speak to Jar Bairn in Jarburg over several visits
+Find Diallos in Jarburg, then return after a reload
+= Thops | Church of Irith, Liurnia | -
+Speak to him before you enter the academy
+Find a second Glintstone Key inside the academy
+Give it to him
+Look for him by the academy's classroom
+= Yura | Near Agheel Lake, Limgrave | -
+Speak to him under the ruined arch
+Help him against Nerijus by Murkwater Cave
+Speak to him by the academy's main gate
+Use his sign on the academy bridge
+Find him at the Second Church of Marika in Altus
+Meet someone familiar at Zamor Ruins
+= Shadow of the Erdtree: before you go on | Gravesite Plain | Two moments change every quest here
+Speak to everyone near the first crosses before nearing Shadow Keep
+Finish what they ask before the charm breaks
+Finish every remaining quest before burning the Sealing Tree
