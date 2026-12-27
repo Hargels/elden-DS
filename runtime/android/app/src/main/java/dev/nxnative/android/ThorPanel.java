@@ -21,7 +21,7 @@ final class ThorPanel {
     interface Art { boolean ready(); Bitmap tile(int key, boolean all); String state(); }
     Art art;
     interface Host { void act(int action); void graphics(int preset); void fps(int cap); void frameGen(boolean on); void redraw(); void pickImage();
-        void test(boolean costs); void option(int i); void driver(boolean asterwake); void threads(boolean on); void lighter(); void cool(boolean on); void coolTest(); }
+        void test(boolean costs); void option(int i); void driver(boolean asterwake); void threads(boolean on); void lighter(); void cool(int i); void coolTest(); }
     ThorSpeed speed; ThorCool cool; String heat = ""; boolean driverOn, driverNow, threadsOn; String driverInfo = "";
 
     static final String[] ACTS = {"Map", "Menu", "First item", "First spell", "Pouch up", "Pouch right", "Pouch down", "Pouch left", "First item + use", "Use item",
@@ -498,10 +498,13 @@ final class ThorPanel {
         }
         y = head("Run cooler", y);
         y = wrap(heat, 40, y + 30, 30, c[5], w - 80, true) + 4;
-        y = tick(y, "Cooler running", cool.result.isEmpty() ? "Lets the GPU slow down when it can. Best with a 30 cap" : cool.result, store.on("cool", false), COOL, 0, 0, end);
+        for (int i = 0; i < cool.options.length; i++) {
+            ThorCool.Option o = cool.options[i];
+            if (o.there()) y = tick(y, o.name, o.result.isEmpty() ? o.note : o.result, store.on("cool-" + o.key, false), COOL, i, 0, end);
+        }
         if (!busy) {
             if (!cool.status.isEmpty()) y = wrap(cool.status, 40, y + 30, 28, c[6], w - 80, true) + 4;
-            button(40, y, w - 40, y + 100, "Measure the power it saves", "about 2 and a half minutes, unplugged", COOLTEST, 0, false); y += 118;
+            button(40, y, w - 40, y + 100, "Measure and keep what saves power", "about 5 minutes, unplugged", COOLTEST, 0, false); y += 118;
         }
         y = head("Speed options", y);
         for (int i = 0; i < speed.options.length; i++) {
@@ -660,7 +663,7 @@ final class ThorPanel {
             case CLEAR: store.put("dropped", 0); store.clearDeath(); break;
             case PAGE: speedPage = a == 1; scroll[SETTINGS] = 0; break;
             case TEST: if (a == 2) { speed.stop("Stopped"); cool.stop("Stopped"); } else host.test(a == 1); break;
-            case COOL: if (!testing()) host.cool(!store.on("cool", false)); break;
+            case COOL: if (!testing()) host.cool(a); break;
             case COOLTEST: if (!testing()) host.coolTest(); break;
             case OPTION: if (!testing()) host.option(a); break;
             case DRIVER: host.driver(!driverOn); break;
