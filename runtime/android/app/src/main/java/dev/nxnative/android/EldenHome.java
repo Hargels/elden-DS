@@ -119,6 +119,8 @@ final class EldenHome extends LinearLayout {
                     v -> { if (ps4) HomeEdition.open(a, "performance"); else GameSettings.open(a, g); }), new LayoutParams(-1, -2));
             menu.addView(entry(R.drawable.er_save, R.string.game_saves, rowHeight, false,
                     v -> { if (ps4) HomeEdition.open(a, "saves"); else GameSettings.openSaves(a, g); }), new LayoutParams(-1, -2));
+            if (ThorPin.wanted(a, ps4 ? null : g))
+                menu.addView(entry(R.drawable.ic_add, R.string.home_add_to_home_screen, rowHeight, false, new ThorPin(a, g)), new LayoutParams(-1, -2));
         }
         FrameLayout box = new FrameLayout(a);
         settings = entry(R.drawable.ic_settings, R.string.home_settings, rowHeight, false, v -> { if (ps4) HomeEdition.open(a, "settings"); else a.page(true); });
