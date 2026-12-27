@@ -25,6 +25,7 @@ public final class NxApp extends Application {
         Readiness.minSdk = BuildConfig.NX_MIN_SDK;
         UpdateCheck.android12 = BuildConfig.NX_MIN_SDK < 33;
         applyTheme(this);
+        ThorScreen.install(this);   // the second screen of a dual-screen handheld
     }
 
     /** The theme the user picked (Prefs.theme): the app's night mode, for every screen of the launcher (minSdk 33: UiModeManager.setApplicationNightMode) */
