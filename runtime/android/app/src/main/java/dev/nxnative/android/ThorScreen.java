@@ -34,7 +34,7 @@ import java.util.HashSet;
  * pages, ThorData reads the game on a thread of its own, ThorStore keeps what the user makes. Its window takes no key focus, so the gamepad stays with the game.
  * No lambdas here: the classes also go into a patched APK through dx.
  */
-final class ThorScreen implements Application.ActivityLifecycleCallbacks, DisplayManager.DisplayListener, ThorPanel.Host, ThorData.Log, ThorSpeed.Host {
+final class ThorScreen implements Application.ActivityLifecycleCallbacks, DisplayManager.DisplayListener, ThorPanel.Host, ThorData.Log, ThorSpeed.Host, ThorCool.Host {
     private static final int TICK = 200;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final long born = System.currentTimeMillis() - 5000;   // the process's start: the installer runs in NxApp.onCreate
@@ -72,6 +72,7 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
         panel = new ThorPanel(store, this);
         panel.speed = speed = new ThorSpeed(this);
         for (ThorSpeed.Option o : speed.options) o.result = store.get("result-" + o.key, "");
+        panel.cool = cool = new ThorCool(this); cool.result = store.get("result-cool", "");
         ctl = new File(a.getExternalFilesDir(null), "ctl.txt");   // GameActivity's DM_CTL
         driverState();
         logs = LogProvider.dir(a);
@@ -135,6 +136,7 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
 
     private void close() {
         if (speed != null && speed.running()) speed.stop("Stopped: the game left the screen");
+        if (cool != null && cool.running()) cool.stop("Stopped: the game left the screen");
         Presentation p = window; window = null; view = null; open = false;
         if (p != null) try { p.dismiss(); } catch (RuntimeException e) { note("second screen: " + e); }
     }
@@ -214,7 +216,7 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
         if (t % 50 == 49) saver.run();
         if (s != null && ++seen == 100) ThorDriver.good(game);   // twenty seconds in the world: this driver works
         boolean slow = t % 5 == 0;
-        if (open && (changed || slow || say != null || speed.running())) ui.post(new Update(s, p, flags, slots, counts, heading, moved, say, slow, changed));
+        if (open && (changed || slow || say != null || speed.running() || cool.running())) ui.post(new Update(s, p, flags, slots, counts, heading, moved, say, slow, changed));
     }
 
     private final class Update implements Runnable {
@@ -234,14 +236,25 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
                 try { live = Native.fps(v); } catch (UnsatisfiedLinkError e) { /* stopped below */ }
                 String was = speed.status; speed.feed(now, live, v[0], v[5], p); draw |= !was.equals(speed.status) && panel.tab == ThorPanel.SETTINGS;
             }
+            if (cool.running()) {
+                float[] v = new float[6]; boolean live = false;
+                try { live = Native.fps(v); } catch (UnsatisfiedLinkError e) { /* stopped below */ }
+                String was = cool.status; Intent b = battery(); cool.feed(now, live, v[0], watts(b), b != null && b.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0, p);
+                draw |= !was.equals(cool.status) && panel.tab == ThorPanel.SETTINGS;
+            }
             if (slow) {
                 String was = panel.perf + panel.session + panel.check + panel.graphicsInfo + panel.graphics;
                 perf();
                 draw |= !was.equals(panel.perf + panel.session + panel.check + panel.graphicsInfo + panel.graphics);
             }
-            if (draw && !panel.dim) view.invalidate();
+            // the map: twice a second while walking, once with cooler running; what the player touches redraws at once
+            draw |= late;
+            if (draw && panel.tab == ThorPanel.MAP && say == null && now - drawn < (store.on("cool", false) ? 950 : 450)) { late = true; draw = false; }
+            if (draw && !panel.dim) { drawn = now; late = false; view.invalidate(); }
         }
     }
+
+    private long drawn; private boolean late;
 
     private static String word(boolean on) { return on ? "on" : "looking"; }
 
@@ -254,15 +267,44 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
         boolean live = false;
         try { live = Native.fps(f); } catch (UnsatisfiedLinkError e) { /* the host is not loaded yet */ }
         String p = live ? Math.round(f[0]) + " fps" + (f[5] > 0 ? "   GPU " + Math.round(f[5]) + " ms" : "") : "-- fps";
-        Intent b = game.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        Intent b = battery();
         if (b != null) {
             int scale = b.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
             p += "   " + b.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) * 100 / Math.max(1, scale) + "%   " + b.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) / 10 + "\u00B0C";
         }
         panel.perf = p;
+        int chip = sensors.read(); double w = b != null && b.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) == 0 ? watts(b) : -1;
+        if (chip > 0) { peak = Math.max(peak, chip); warmth = warmth == 0 ? chip : warmth * 0.98 + chip * 0.02; }
+        if (w > 0) drawnWatts = drawnWatts == 0 ? w : drawnWatts * 0.95 + w * 0.05;
+        panel.heat = (chip > 0 ? "Chip " + chip + "\u00B0C, lately " + Math.round(warmth) + "\u00B0C, peak " + peak + "\u00B0C" : "This device keeps its chip temperature from apps")
+                + (w > 0 ? String.format(java.util.Locale.US, "  \u00B7  %.1f W", drawnWatts) : "  \u00B7  Unplug to see power use");
         long min = (SystemClock.elapsedRealtime() - begun) / 60000;
         panel.session = min / 60 + "h " + min % 60 + "m";
         if (panel.tab == ThorPanel.SETTINGS) settings();
+    }
+
+    // ---- heat ----
+
+    private ThorCool cool; private final ThorCool.Sensors sensors = new ThorCool.Sensors(new File("/sys/class/thermal"));
+    private int peak; private double warmth, drawnWatts;
+    private Intent battery() { return game.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED)); }
+    private double watts(Intent b) {
+        BatteryManager m = (BatteryManager) game.getSystemService(Context.BATTERY_SERVICE);
+        return m == null || b == null ? -1 : ThorCool.power(m.getLongProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW), b.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0));
+    }
+    @Override public void coolSend(boolean on) { send(ThorCool.line(on)); }
+    @Override public void cool(boolean on) {
+        store.put("cool", on ? 1 : 0); coolSend(on);
+        if (on && store.on("speed-clock", false)) { store.put("speed-clock", 0); for (ThorSpeed.Option o : speed.options) if (o.key.equals("clock")) send(o.send(false)); }   // the opposite wish
+    }
+    @Override public void coolTest() {
+        if (panel.place == null) { cool.status = "Load your character first, then try again"; return; }
+        cool.start(SystemClock.uptimeMillis());
+    }
+    @Override public void coolDone(boolean judged, boolean keep) {
+        if (judged) { store.put("result-cool", cool.result); cool(keep); } else coolSend(store.on("cool", false));
+        File f = new File(store.dir, "speed-report.txt");
+        try (java.io.FileWriter w = new java.io.FileWriter(f, true)) { w.write(new java.util.Date() + "  " + panel.perf + "  " + panel.heat + "  cap " + panel.cap + "\n" + cool.report + "\n"); } catch (IOException e) { note("second screen: " + e); }
     }
 
     // ---- settings: the same switches as the in-game panel, kept the same way ----
@@ -307,8 +349,8 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
     @Override public void send(String line) {
         try (java.io.FileWriter w = new java.io.FileWriter(ctl, true)) { w.write(line + "\n"); } catch (IOException e) { note("second screen: " + e); }
     }
-    private void sendKept() { for (ThorSpeed.Option o : speed.options) if (store.on("speed-" + o.key, false)) send(o.send(true)); }
-    private final Runnable kept = new Runnable() { @Override public void run() { if (game != null && !speed.running()) sendKept(); } };
+    private void sendKept() { for (ThorSpeed.Option o : speed.options) if (store.on("speed-" + o.key, false)) send(o.send(true)); if (store.on("cool", false)) coolSend(true); }
+    private final Runnable kept = new Runnable() { @Override public void run() { if (game != null && !speed.running() && !cool.running()) sendKept(); } };
 
     private String indices() {   // the graphics settings in force, a digit each; null while the game does not say
         String s = null;
@@ -347,6 +389,7 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
     @Override public void option(int i) {
         ThorSpeed.Option o = speed.options[i]; boolean on = !store.on("speed-" + o.key, false);
         store.put("speed-" + o.key, on ? 1 : 0); send(o.send(on));
+        if (on && o.key.equals("clock") && store.on("cool", false)) cool(false);
     }
     @Override public void lighter() {
         String base = indices();
@@ -456,7 +499,8 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
                     if (b == null) none.add(k);
                     else { kept.put(k, b); if (kept.size() > KEEP) { java.util.Iterator<Integer> i = kept.keySet().iterator(); i.next(); i.remove(); } }
                 }
-                if (n % 6 == 5) { ui.removeCallbacks(draw); ui.post(draw); }
+                if (n % 12 == 11) { ui.removeCallbacks(draw); ui.post(draw); }
+                SystemClock.sleep(12);   // gently: the game needs the cores and the cooling more
             }
             ui.removeCallbacks(draw); ui.post(draw);
         }
