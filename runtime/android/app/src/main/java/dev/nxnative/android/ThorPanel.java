@@ -299,7 +299,7 @@ final class ThorPanel {
         write(areaName(place != null && place.area == mapArea ? place.block : mapArea), 48, 69, 34, c[5], 0, true, 530);
         String state = art == null || real ? "" : art.state();
         if (!state.isEmpty()) { rect(24, 100, 604, 152, 14, c[1]); write(state, 44, 136, 26, c[6], 0, false, 540); }
-        float r = w - 24, l = r - 150, t = 20;
+        float r = w - 24, l = r - 178, t = 20;
         button(l, t, r, t + 92, "+", null, ZOOM, 1, false); button(l, t + 104, r, t + 196, "\u2212", null, ZOOM, 0, false);
         button(l, t + 208, r, t + 300, "Follow", null, FOLLOW, 0, follow); button(l, t + 312, r, t + 404, "Pin", null, PIN, 0, false);
         button(l, t + 416, r, t + 508, "Layer", null, MAPAREA, mapArea == 60 ? 62 : mapArea == 62 ? 61 : 60, false);
