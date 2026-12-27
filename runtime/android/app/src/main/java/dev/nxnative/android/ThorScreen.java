@@ -78,6 +78,9 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
         thread = new HandlerThread("thor-data", android.os.Process.THREAD_PRIORITY_BACKGROUND); thread.start();
         work = new Handler(thread.getLooper());
         if (store.on("picture", false)) work.post(loader);
+        join = new ThorJoin(store);
+        String path = a.getIntent().getStringExtra("game");
+        if (path != null) { tiles = new Tiles(new File(path)); panel.art = tiles; }
     }
 
     @Override public void onActivityStopped(Activity a) { if (a == game) { work.removeCallbacks(reader); close(); work.post(saver); } }
@@ -159,7 +162,7 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
         int t = ticks++;
         if (t % 5 == 0 && data.base == 0 && data.findBase(logs, born)) note("second screen: status on");
         ThorData.Status s = data.status();
-        ThorData.Place p = s == null ? null : data.place(now);
+        ThorData.Place p = join.feed(s == null || s.hp <= 0 ? null : data.place(now));
         String say = null;
         boolean changed = s == null ? status != null : !s.same(status);
         synchronized (store) {
@@ -234,7 +237,8 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
     private void perf() {
         panel.message = data.blocked() ? "Status is unavailable in this build" : "Status appears once you are in the world";
         panel.check = "Status " + word(panel.status != null) + "  \u00B7  Map position " + word(data.positionFound()) + "  \u00B7  Bosses and graces " + word(data.flagsFound())
-                + "  \u00B7  Pouch and items " + word(data.itemsFound());
+                + "  \u00B7  Pouch and items " + word(data.itemsFound())
+                + "  \u00B7  Game map " + (tiles == null ? "off" : tiles.ready() ? "on" : tiles.state());
         float[] f = new float[6];
         boolean live = false;
         try { live = Native.fps(f); } catch (UnsatisfiedLinkError e) { /* the host is not loaded yet */ }
@@ -320,6 +324,61 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
                 if (panel.place != null && store.area(panel.place.area).scale == 0 && panel.tab == ThorPanel.MAP) panel.startFit();
             }
             redraw();
+        }
+    }
+
+    // ---- the game's own map: tiles read and unpacked on a thread of their own, the last asked for first ----
+
+    private ThorJoin join; private Tiles tiles;
+    private final class Tiles implements ThorPanel.Art, Runnable {
+        private static final int KEEP = 240, WAIT = 180;
+        private final File from; private final ThorMapArt art = new ThorMapArt(ThorScreen.this);
+        private final java.util.LinkedHashMap<Integer, Bitmap> kept = new java.util.LinkedHashMap<>(64, 0.75f, true);
+        private final HashSet<Integer> none = new HashSet<>(); private final java.util.ArrayDeque<Integer> wait = new java.util.ArrayDeque<>(); private final HashSet<Integer> asked = new HashSet<>();
+        private final Handler run; private volatile int state;   // 0 reading, 1 ready, 2 not to be had
+        private final Runnable draw = new Runnable() { @Override public void run() { if (panel.tab == ThorPanel.MAP && !panel.dim) redraw(); } };
+        Tiles(File from) {
+            this.from = from;
+            HandlerThread t = new HandlerThread("thor-map", android.os.Process.THREAD_PRIORITY_BACKGROUND); t.start();
+            run = new Handler(t.getLooper()); run.postDelayed(this, 8000);   // after the game's own start, which reads the same file
+        }
+        @Override public boolean ready() { return state == 1; }
+        @Override public String state() { return state == 0 ? "Reading the game's map\u2026" : state == 2 ? art.problem : ""; }
+        @Override public Bitmap tile(int key, boolean all) {
+            int k = key << 1 | (all ? 1 : 0);
+            synchronized (kept) {
+                Bitmap b = kept.get(k);
+                if (b != null || none.contains(k)) return b;
+                if (asked.remove(k)) wait.remove(k);
+                wait.addLast(k); asked.add(k);
+                while (wait.size() > WAIT) asked.remove(wait.removeFirst());
+            }
+            run.removeCallbacks(this); run.post(this);
+            return null;
+        }
+        @Override public void run() {
+            if (state == 0) {
+                try { System.loadLibrary("er_dcx"); System.loadLibrary("thormap"); art.open(from); }
+                catch (LinkageError e) { note("second screen: map art: " + e); art.problem = "The map reader could not start"; }
+                state = art.ready() ? 1 : 2; ui.post(draw);
+                return;
+            }
+            if (state != 1) return;
+            for (int n = 0; ; n++) {
+                Integer k;
+                synchronized (kept) { k = wait.pollLast(); if (k != null) asked.remove(k); }
+                if (k == null) break;
+                ThorMapArt.Tile t = art.pick(k >> 1, (k & 1) == 1);
+                int[] p = t == null ? null : art.pixels(t);
+                Bitmap b = null;
+                if (p != null) { int side = (int) Math.round(Math.sqrt(p.length)); b = Bitmap.createBitmap(p, side, side, Bitmap.Config.RGB_565); }
+                synchronized (kept) {
+                    if (b == null) none.add(k);
+                    else { kept.put(k, b); if (kept.size() > KEEP) { java.util.Iterator<Integer> i = kept.keySet().iterator(); i.next(); i.remove(); } }
+                }
+                if (n % 6 == 5) { ui.removeCallbacks(draw); ui.post(draw); }
+            }
+            ui.removeCallbacks(draw); ui.post(draw);
         }
     }
 

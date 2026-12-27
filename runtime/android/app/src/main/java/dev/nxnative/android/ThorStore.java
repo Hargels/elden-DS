@@ -129,6 +129,14 @@ final class ThorStore {
         Pin p = new Pin(); p.kind = kind; p.x = x; p.z = z; p.name = flat(name); a.pins.add(p); a.dirty = true;
     }
     synchronized void unpin(int area, Pin p) { Area a = area(area); a.pins.remove(p); a.dirty = true; }
+    /** An area turned out to lie at an offset of the world's frame: what was kept for it moves there */
+    synchronized void move(int from, int to, float dx, float dz) {
+        Area a = area(from), b = area(to);
+        for (Long c : a.cells) b.cells.add(cell((int) Math.floor(((int) (c >> 32) * 32 + 16 + dx) / 32), (int) Math.floor(((int) (long) c * 32 + 16 + dz) / 32)));
+        for (Pin p : a.pins) { p.x += dx; p.z += dz; b.pins.add(p); }
+        if (a.cells.isEmpty() && a.pins.isEmpty()) return;
+        a.cells.clear(); a.pins.clear(); a.dirty = b.dirty = true;
+    }
     synchronized void clearDeath() { for (Area a : areas.values()) for (int i = a.pins.size() - 1; i >= 0; i--) if (a.pins.get(i).kind == PIN_DEATH) { a.pins.remove(i); a.dirty = true; } }
 
     /** Writes what changed; called from the data thread every few seconds and when the game's screen goes. The lists are taken under the lock, the files written outside it */

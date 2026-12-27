@@ -30,8 +30,8 @@ final class ThorData {
             return o != null && hp == o.hp && maxHp == o.maxHp && fp == o.fp && maxFp == o.maxFp && stamina == o.stamina && maxStamina == o.maxStamina && runes == o.runes;
         }
     }
-    /** A place: area 60 / 61 is the open world (one frame of metres for all its tiles), any other area a map block of its own */
-    static final class Place { int area; float x, y, z; }
+    /** A place: area 60 / 61 is the open world (one frame of metres for all its tiles), 62 the ground below it in the same frame (ThorJoin), any other area a map block of its own; block: the game's own area */
+    static final class Place { int area, block; float x, y, z; }
 
     interface Log { void line(String s); }
 
@@ -155,6 +155,7 @@ final class ThorData {
             float tile = 256 << (id & 255) % 10, shift = tile / 2 - 128;
             p.area = a; p.x += (id >> 16 & 255) * tile + shift; p.z += (id >> 8 & 255) * tile + shift;
         } else p.area = a * 10000 + (id >> 16 & 255) * 100 + (id >> 8 & 255);
+        p.block = p.area;
         return p;
     }
 

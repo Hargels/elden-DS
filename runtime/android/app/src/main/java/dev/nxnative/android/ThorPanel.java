@@ -17,6 +17,9 @@ import java.util.Locale;
  * takes the key focus, so the gamepad stays with the game.
  */
 final class ThorPanel {
+    /** The game's own map (ThorScreen reads its tiles in the background) */
+    interface Art { boolean ready(); Bitmap tile(int key, boolean all); String state(); }
+    Art art;
     interface Host { void act(int action); void graphics(int preset); void fps(int cap); void frameGen(boolean on); void redraw(); void pickImage(); }
 
     static final String[] ACTS = {"Map", "Menu", "First item", "First spell", "Pouch up", "Pouch right", "Pouch down", "Pouch left", "First item + use", "Use item",
@@ -113,7 +116,7 @@ final class ThorPanel {
     private static final int TAB = 1, OFF = 2, ACT = 3, EDIT = 4, SLOT = 5, ADD = 6, PICK = 7, RENAME = 8, LEFT = 9, RIGHT = 10, DELETE = 11, DONE = 12, ZOOM = 13, FOLLOW = 14, PIN = 15,
             PICTURE = 16, UNPIN = 17, SIDE = 18, QUEST = 19, STEP = 20, REGION = 21, BOSS = 22, GFX = 23, FPS = 24, GEN = 25, THEME = 26, TOGGLE = 27, NOTE = 28, NOTENEW = 29, NOTEDEL = 30,
             KEY = 31, MAPAREA = 32, ORDER = 33, FITOFF = 34, REFIT = 35, CLEAR = 36;
-    private static final String[] TOGGLES = {"notes", "large", "hidebosses", "slim"};
+    private static final String[] TOGGLES = {"notes", "large", "hidebosses", "slim", "hidemap"};
 
     void draw(Canvas canvas, long now) {
         synchronized (store) {
@@ -242,6 +245,7 @@ final class ThorPanel {
     static String areaName(int a) {
         if (a == 60) return "The Lands Between";
         if (a == 61) return "Realm of Shadow";
+        if (a == 62) return "Underground";
         switch (a / 10000) {
             case 10: return "Stormveil Castle"; case 11: return a / 100 % 100 == 10 ? "Roundtable Hold" : "Leyndell"; case 12: return "Underground"; case 13: return "Crumbling Farum Azula"; case 14: return "Raya Lucaria";
             case 15: return "Haligtree"; case 16: return "Volcano Manor"; case 18: return "Stranded Graveyard"; case 19: return "Fractured Marika"; case 30: return "Catacombs"; case 31: return "Cave";
@@ -259,8 +263,9 @@ final class ThorPanel {
         ThorStore.Area a = store.area(mapArea);
         g.save(); g.clipRect(0, 0, w, end);
         if (fitStep > 0) { fitting(end); g.restore(); return; }
-        boolean pic = picture != null && a.scale != 0;
-        if (pic) {
+        boolean real = art != null && art.ready() && mapArea <= 62, pic = !real && picture != null && a.scale != 0;
+        if (real) tiles(a, end);
+        else if (pic) {
             float l = sx(-a.dx / a.scale), t = sy(a.dz / a.scale, end), k = zoom / a.scale;
             box.set(l, t, l + picture.getWidth() * k, t + picture.getHeight() * k); g.drawBitmap(picture, null, box, image);
         } else {
@@ -291,17 +296,45 @@ final class ThorPanel {
         g.restore();
         zone(0, 0, w, end, 0, 0);
         rect(24, 20, 44 + 560, 92, 18, c[1]);
-        write(areaName(mapArea), 48, 69, 34, c[5], 0, true, 530);
+        write(areaName(place != null && place.area == mapArea ? place.block : mapArea), 48, 69, 34, c[5], 0, true, 530);
+        String state = art == null || real ? "" : art.state();
+        if (!state.isEmpty()) { rect(24, 100, 604, 152, 14, c[1]); write(state, 44, 136, 26, c[6], 0, false, 540); }
         float r = w - 24, l = r - 150, t = 20;
         button(l, t, r, t + 92, "+", null, ZOOM, 1, false); button(l, t + 104, r, t + 196, "\u2212", null, ZOOM, 0, false);
         button(l, t + 208, r, t + 300, "Follow", null, FOLLOW, 0, follow); button(l, t + 312, r, t + 404, "Pin", null, PIN, 0, false);
-        button(l, t + 416, r, t + 508, "Image", null, PICTURE, 0, pic);
-        if (mapArea != 60) button(l, t + 520, r, t + 612, "World", null, MAPAREA, 60, false);
+        button(l, t + 416, r, t + 508, "Layer", null, MAPAREA, mapArea == 60 ? 62 : mapArea == 62 ? 61 : 60, false);
+        if (!real) button(l, t + 520, r, t + 612, "Image", null, PICTURE, 0, pic);
         if (chosen != null) {
             rect(24, end - 118, w - 200, end - 20, 20, c[3]); rect(27, end - 115, w - 203, end - 23, 17, c[1]);
             write(chosen.name, 54, end - 56, 34, c[5], 0, false, w - 480);
             button(w - 390, end - 106, w - 215, end - 32, "Remove", null, UNPIN, 0, false);
         }
+    }
+
+    /** The game's map: its coarse level under the fine one. With "hide" on, bare paper where the player has not walked since the second screen came */
+    private void tiles(ThorStore.Area a, float end) {
+        g.drawColor(0xFF17140F);
+        boolean hide = store.on("hidemap", false);
+        int layer = mapArea == 61 ? ThorMapArt.SHADOW : mapArea == 62 ? ThorMapArt.UNDER : ThorMapArt.WORLD;
+        level(a, layer, 1, end, hide, false);
+        if (hide || zoom * u > 0.3f) level(a, layer, 0, end, hide, true);
+    }
+    private void level(ThorStore.Area a, int layer, int level, float end, boolean hide, boolean walked) {
+        int span = ThorMapArt.SPAN[level], n = ThorMapArt.SIDE[level];
+        double left = mapX - w / 2 / zoom - ORIGIN_X, right = mapX + w / 2 / zoom - ORIGIN_X, top = ORIGIN_Z - (mapZ + end / 2 / zoom), low = ORIGIN_Z - (mapZ - end / 2 / zoom);
+        for (int row = Math.max(0, (int) Math.floor(top / span)); row < n && row * span < low; row++) for (int x = Math.max(0, (int) Math.floor(left / span)); x < n && x * span < right; x++) {
+            if (hide && walked && !been(a, x * span + ORIGIN_X, ORIGIN_Z - (row + 1) * span, span)) continue;
+            Bitmap b = art.tile(ThorMapArt.key(layer, level, x, n - 1 - row), !hide || walked);
+            if (b == null) continue;
+            float l = sx(x * span + ORIGIN_X), t = sy(ORIGIN_Z - row * span, end), k = span * zoom;
+            box.set(l, t, l + k + 0.6f, t + k + 0.6f); g.drawBitmap(b, null, box, image);
+        }
+    }
+    /** The map's corner in metres: its pixel is a metre, its middle tile's origin the world's (28, 64), half a tile in */
+    static final int ORIGIN_X = 28 * 256 - 128, ORIGIN_Z = 64 * 256 + 128;
+    private static boolean been(ThorStore.Area a, int x, int z, int span) {
+        for (int i = x / 32; i < (x + span) / 32; i++) for (int k = z / 32; k < (z + span) / 32; k++) if (a.cells.contains(ThorStore.cell(i, k))) return true;
+        return false;
     }
 
     private void arrow(float x, float y) {
@@ -429,7 +462,7 @@ final class ThorPanel {
         y = head("Theme", y);
         y = choices(THEMES, THEME, store.num("theme", 0), y, 3);
         y = head("Second screen", y);
-        String[] s = {"Notes page", "Larger text", "Hide names of bosses you have not beaten", "Smaller status, bigger buttons"}; boolean[] or = {true, false, false, false};
+        String[] s = {"Notes page", "Larger text", "Hide names of bosses you have not beaten", "Smaller status, bigger buttons", "Hide map areas I have not walked through"}; boolean[] or = {true, false, false, false, false};
         for (int i = 0; i < s.length; i++) y = tick(y, s[i], null, store.on(TOGGLES[i], or[i]), TOGGLE, i, 0, end);
         y += 10;
         button(40, y, w - 40, y + 86, "Pouch names on the wrong buttons? Tap to shuffle", null, ORDER, 0, false); y += 98;
@@ -587,7 +620,9 @@ final class ThorPanel {
     private void centre() {   // a map the player is not on: the middle of what is known
         double sx = 0, sz = 0; int n = 0;
         for (Long k : store.area(mapArea).cells) { sx += (int) (k >> 32) * 32.0; sz += (int) (long) k * 32.0; n++; }
-        if (n > 0) { mapX = (float) (sx / n); mapZ = (float) (sz / n); }
+        if (place != null && place.area <= 62 && mapArea <= 62 && (place.area == 61) == (mapArea == 61)) { mapX = place.x; mapZ = place.z; }   // the same spot, above or below
+        else if (n > 0) { mapX = (float) (sx / n); mapZ = (float) (sz / n); }
+        else if (mapArea <= 62) { mapX = ORIGIN_X + ThorMapArt.MAP / 2f; mapZ = ORIGIN_Z - ThorMapArt.MAP / 2f; zoom = 0.1f; }
     }
     private void choose(float x, float y) {
         chosen = null; double near = 48;
