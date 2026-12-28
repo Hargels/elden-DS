@@ -485,6 +485,7 @@ final class ThorPanel {
         float l = x - bw * size / 2, r = x + bw * size / 2, t = low - bh * size, b = low; boolean full = ThorGear.Now.holds(box, id);
         int left = box == ThorGear.ITEM && full ? stock.left(id, counts) : ThorStock.FINE; boolean out = left == ThorStock.OUT;
         boolean no = full && box == ThorGear.ITEM && gear != null && gear.refused(id);   // the game would refuse it here
+        if (no) lit = false;   // a tap does nothing, and shows that
         String n = full ? label(box, id) : ""; boolean low3 = box == ThorGear.ITEM && !out && n.contains("Crimson") && status != null && status.hp > 0 && status.hp * 10 < status.maxHp * 3;
         int line = plain ? 0xFFFFFFFF : lit || low3 ? 0xFFFFE9A8 : out ? 0xFFFF6A5C : small ? mix(c[4], 0xFF000000, 0.55f) : mix(c[5], c[0], 0.62f);
         rect(l, t, r, b, 0, out ? lit ? 0xFFC22A20 : 0xFF8E1812 : lit ? c[2] : plain ? 0xFF000000 : mix(c[1], 0xFF000000, 0.75f));

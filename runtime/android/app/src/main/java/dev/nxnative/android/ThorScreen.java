@@ -662,6 +662,7 @@ String[] q = at.split(","); if (q.length == 3) try { gear.pick = Integer.parseIn
     // ---- the quick slots on Home ----
 
     private static final int WHEEL = 100; private static final long AGAIN = 800;   // a second tap on an item sooner is a double tap, not a second drink
+    private static final long FORCE = 500; private long touched;
     private long used; private int heldKey, turnBox, turnTo, turns;
     private static final int[] USES = {KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_A};   // the Switch's Y, X, A, B
     private static int hand(int box) { return box == ThorGear.LEFT ? KeyEvent.KEYCODE_BUTTON_L1 : KeyEvent.KEYCODE_BUTTON_R1; }
@@ -711,8 +712,10 @@ String[] q = at.split(","); if (q.length == 3) try { gear.pick = Integer.parseIn
     @Override public void use(int box, int place) {
         int p = pad(); long now = SystemClock.uptimeMillis();
         if (p == -1 || panel.finding || !press.idle() || heldKey != 0 || box == ThorGear.ITEM && now - used < AGAIN) return;
+        ThorGear.Now n = panel.gear;
+        if (box == ThorGear.ITEM && n != null && n.refused(place >= 0 ? n.items[place] : n.id(box)) && now - touched < FORCE) return;   // crossed out: a tap costs no time; a rest on it uses it all the same, should the mark be wrong
         player = p;
-        ThorGear.Now n = panel.gear; boolean other = place >= 0 && (n == null || n.at[box] != place);
+        boolean other = place >= 0 && (n == null || n.at[box] != place);
         if (other && (box == ThorGear.LEFT || box == ThorGear.RIGHT)) { select(box, place); return; }   // drawing another weapon takes its own time
         if (box == ThorGear.ITEM && n != null && panel.stock.left(place >= 0 ? n.items[place] : n.id(box), panel.counts) == ThorStock.OUT) { panel.say("None left", now); redraw(); return; }
         int key = button(box, place); if (key == 0) return;
@@ -786,7 +789,7 @@ String[] q = at.split(","); if (q.length == 3) try { gear.pick = Integer.parseIn
         @Override protected void onDraw(Canvas c) { int n = c.save(); try { panel.draw(c, SystemClock.uptimeMillis()); } catch (RuntimeException e) { c.restoreToCount(n); fault("draw", e); } }
         @Override public boolean onTouchEvent(MotionEvent e) { try { return touched(e); } catch (RuntimeException x) { fault("touch", x); return true; } }
         private boolean touched(MotionEvent e) {
-            int a = e.getActionMasked();
+            int a = e.getActionMasked(); if (a == MotionEvent.ACTION_DOWN || a == MotionEvent.ACTION_POINTER_DOWN) touched = SystemClock.uptimeMillis();
             float spread = e.getPointerCount() > 1 ? (float) Math.hypot(e.getX(0) - e.getX(1), e.getY(0) - e.getY(1)) : 0;
             if (a == MotionEvent.ACTION_DOWN) panel.touch(0, e.getX(), e.getY(), 0);
             else if (a == MotionEvent.ACTION_POINTER_DOWN && panel.also(e.getX(e.getActionIndex()), e.getY(e.getActionIndex()))) return true;   // a second thumb on another button
