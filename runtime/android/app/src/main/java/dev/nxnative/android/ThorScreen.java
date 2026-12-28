@@ -50,10 +50,22 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
 
     private static boolean ours(Activity a) { return a instanceof GameActivity && ThorData.TITLE.equals(a.getIntent().getStringExtra("title_id")); }
 
+    private int faults;
+    /** What goes wrong on the second screen ends at the second screen: noted, and after a few, no more second screen for this run. The game goes on */
+    private void fault(String where, Throwable e) {
+        StackTraceElement[] t = e.getStackTrace(); StringBuilder s = new StringBuilder(where + ": " + e); for (int i = 0; i < 8 && i < t.length; i++) s.append("\n    ").append(t[i]);
+        note("second screen: " + s);
+        if (faults < 20 && store != null) try (java.io.FileWriter w = new java.io.FileWriter(new File(store.dir, "crash.txt"), faults > 0)) { w.write(new java.util.Date() + "  " + s + "\n"); } catch (IOException x) { /* the log has it */ }
+        if (++faults == 20) { refused = true; try { close(); } catch (RuntimeException x) { /* as closed as it gets */ } }
+    }
     @Override public void onActivityResumed(Activity a) {
         if (!ours(a)) return;
+        try { resumed(a); } catch (RuntimeException e) { fault("start", e); }
+    }
+    private void resumed(Activity a) {
         if (game != a) { close(); game = a; }
         if (panel == null) start(a);
+        if (faults >= 20) return;
         if (displays == null) { displays = (DisplayManager) a.getSystemService(Context.DISPLAY_SERVICE); displays.registerDisplayListener(this, ui); }
         refused = false;
         show();
@@ -94,12 +106,12 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
         if (path != null) { tiles = new Tiles(new File(path)); panel.art = tiles; }
     }
 
-    @Override public void onActivityStopped(Activity a) { if (a == game) { work.removeCallbacks(reader); close(); work.post(saver); } }
+    @Override public void onActivityStopped(Activity a) { if (a == game && work != null) try { work.removeCallbacks(reader); close(); work.post(saver); } catch (RuntimeException e) { fault("stop", e); } }
     @Override public void onActivityDestroyed(Activity a) {
         if (a != game) return;
-        close();
+        try { close(); } catch (RuntimeException e) { fault("end", e); }
         if (displays != null) { displays.unregisterDisplayListener(this); displays = null; }
-        try { store.save(); } catch (IOException e) { note("second screen: not saved: " + e); }   // here, before GameActivity ends the process
+        if (store != null) try { store.save(); } catch (IOException e) { note("second screen: not saved: " + e); }   // here, before GameActivity ends the process
         game = null;
     }
     @Override public void onActivityCreated(Activity a, Bundle b) {}
@@ -241,7 +253,8 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
             this.n = n; this.g = g;
             this.s = s; this.p = p; this.f = f; this.q = q; this.c = c; this.h = h; this.m = m; this.say = say; this.slow = slow; this.changed = changed;
         }
-        @Override public void run() {
+        @Override public void run() { try { update(); } catch (RuntimeException e) { fault("update", e); } }
+        private void update() {
             if (window == null || game == null) return;
             boolean marks = f != panel.flags;
             panel.status = s; panel.place = p; panel.flags = f; panel.slots = q; panel.gear = g; if (c != panel.counts) panel.stock.see(c); panel.counts = c; panel.heading = h; panel.moved = m;
@@ -564,7 +577,8 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
             run.removeCallbacks(this); run.post(this);
             return null;
         }
-        @Override public void run() {
+        @Override public void run() { try { work(); } catch (RuntimeException | OutOfMemoryError e) { fault("pictures", e); } }
+        private void work() {
             if (state == 0) {
                 try { System.loadLibrary("er_dcx"); System.loadLibrary("thormap"); art.open(from, new File(store.dir, "map-report.txt")); }
                 catch (LinkageError e) { note("second screen: map art: " + e); art.problem = "The map reader could not start"; }
@@ -681,7 +695,7 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
         }
     };
     @Override public void rest(int box) { holdBox = box; ui.removeCallbacks(holder); if (box != ThorGear.ITEM) ui.postDelayed(holder, 240); }
-    @Override public void release() { ui.removeCallbacks(holder); if (heldKey != 0) keys.key(heldKey, false); heldKey = 0; panel.holding = false; }
+    @Override public void release() { ui.removeCallbacks(holder); if (heldKey != 0) keys.key(heldKey, false); heldKey = 0; if (panel != null) panel.holding = false; }
 
     @Override public void act(int what) {
         int p = pad();
@@ -715,8 +729,9 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
     private final class Face extends View {
         Face(Context c) { super(c); }
         @Override protected void onSizeChanged(int w, int h, int ow, int oh) { panel.size(w, h); }
-        @Override protected void onDraw(Canvas c) { panel.draw(c, SystemClock.uptimeMillis()); }
-        @Override public boolean onTouchEvent(MotionEvent e) {
+        @Override protected void onDraw(Canvas c) { int n = c.save(); try { panel.draw(c, SystemClock.uptimeMillis()); } catch (RuntimeException e) { c.restoreToCount(n); fault("draw", e); } }
+        @Override public boolean onTouchEvent(MotionEvent e) { try { return touched(e); } catch (RuntimeException x) { fault("touch", x); return true; } }
+        private boolean touched(MotionEvent e) {
             int a = e.getActionMasked();
             float spread = e.getPointerCount() > 1 ? (float) Math.hypot(e.getX(0) - e.getX(1), e.getY(0) - e.getY(1)) : 0;
             if (a == MotionEvent.ACTION_DOWN) panel.touch(0, e.getX(), e.getY(), 0);
