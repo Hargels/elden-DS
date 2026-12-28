@@ -3,7 +3,10 @@ package dev.nxnative.android;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RadialGradient;
 import android.graphics.RectF;
+import android.graphics.Shader;
 import android.graphics.Typeface;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -32,15 +35,15 @@ final class ThorPanel {
     static final String[] THEMES = {"Gold", "Moon", "Scarlet", "Forest", "Ash", "High contrast"};
     // background, card, pressed card, line, accent, text, soft text
     private static final int[][] COLORS = {
-        {0xFF0C0B09, 0xFF191713, 0xFF4A3D1F, 0xFF3A342A, 0xFFD9B667, 0xFFF1EADB, 0xFFA79D8A},
+        {0xFF0D0B08, 0xFF17130D, 0xFF4A3D1F, 0xFF4B3D24, 0xFFE0C07A, 0xFFF1EADB, 0xFFB9AE98},
         {0xFF080B12, 0xFF121826, 0xFF22365C, 0xFF28344C, 0xFF8FB8F2, 0xFFE8EEFA, 0xFF93A0B8},
         {0xFF110808, 0xFF1F1111, 0xFF5A2420, 0xFF43282A, 0xFFE8806C, 0xFFF7E8E4, 0xFFB89A95},
         {0xFF080D09, 0xFF121B14, 0xFF27482D, 0xFF2A3A2D, 0xFF93CC8B, 0xFFE9F3E7, 0xFF98AA97},
         {0xFF0D0D0D, 0xFF1A1A1A, 0xFF444444, 0xFF363636, 0xFFDADADA, 0xFFF2F2F2, 0xFFA2A2A2},
         {0xFF000000, 0xFF000000, 0xFF665500, 0xFFFFFFFF, 0xFFFFE14D, 0xFFFFFFFF, 0xFFE0E0E0}};
     private static final int HP = 0xFFB23A32, FP = 0xFF3F72B8, ST = 0xFF4E9350, DEATH = 0xFFE7E7E7, GRACE = 0xFFE6C35C, MINE = 0xFF5FB3E8;
-    static final int HOME = 0, MAP = 1, QUESTS = 2, SETTINGS = 3, NOTES = 4;
-    private static final String[] TABS = {"Home", "Map", "Quests", "Settings", "Notes"};
+    static final int HOME = 0, MAP = 1, QUESTS = 2, SETTINGS = 3, NOTES = 4, STATS = 5;
+    private static final String[] TABS = {"Home", "Map", "Quests", "Settings", "Notes", "Stats"};
 
     final ThorStore store; final Host host;
     // what the data thread last read (set on the UI thread)
@@ -54,7 +57,7 @@ final class ThorPanel {
     int tab;
     private boolean bosses, editing, speedPage;
     private int edited = -1, openQuest = -1, openRegion = -1;
-    private final float[] scroll = new float[5]; private float bottom, reach;
+    private final float[] scroll = new float[6]; private float reach;
     private float typed0; private String typed; private int typing;   // 1 a button's name, 2 a note; the target in noteAt / edited
     private int noteAt; private boolean caps = true;
     private float mapX, mapZ, zoom = 0.5f; private boolean follow = true; private int mapArea; private ThorStore.Pin chosen;
@@ -76,15 +79,100 @@ final class ThorPanel {
 
     // ---- drawing helpers ----
 
-    private void rect(float l, float t, float r, float b, float round, int color) { fill.setColor(color); box.set(l, t, r, b); g.drawRoundRect(box, round, round, fill); }
+    /** Room kept for the frame at the sides, where a page starts under its title, and the tabs' height */
+    private static final int M = 54, TOP = 108, TABS_TALL = 116, FOOT = 24;
+    private static final int RED = 0xFFF08A7C;
+    Typeface title = Typeface.DEFAULT_BOLD, body = Typeface.DEFAULT;   // the bundled ones, once ThorScreen has loaded them
+    final ThorStats stats = new ThorStats();
+    private boolean plain, keys, measuring; private int edge;
+    private final Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private Bitmap paper; private int paperTheme = -1; private final HashMap<Long, Bitmap> marks = new HashMap<>();
+
+    static int mix(int a, int b, float k) {
+        int r = 0xFF;
+        for (int s = 16; s >= 0; s -= 8) r = r << 8 | Math.round((a >> s & 255) * k + (b >> s & 255) * (1 - k));
+        return r;
+    }
+    private void rect(float l, float t, float r, float b, float round, int color) {
+        fill.setColor(color); box.set(l, t, r, b);
+        if (round > 0) g.drawRoundRect(box, round, round, fill); else g.drawRect(box, fill);
+    }
+    /** A box with an edge; ornate: the thin second line inside */
+    private void card(float l, float t, float r, float b, int line, int inside, boolean ornate) {
+        rect(l, t, r, b, 0, line); rect(l + 2, t + 2, r - 2, b - 2, 0, inside);
+        if (ornate && !plain) { rect(l + 7, t + 7, r - 7, b - 7, 0, c[3]); rect(l + 8.5f, t + 8.5f, r - 8.5f, b - 8.5f, 0, inside); }
+    }
+
+    /** The page's ground and frame, drawn into one picture per theme and size: every redraw then costs one copy */
+    private void ground(int theme) {
+        int pw = Math.max(1, Math.round(w * u)), ph = Math.max(1, Math.round(h * u));
+        if (paper == null || paperTheme != theme || paper.getWidth() != pw || paper.getHeight() != ph) {
+            marks.clear(); paperTheme = theme;
+            paper = Bitmap.createBitmap(pw, ph, Bitmap.Config.ARGB_8888);
+            Canvas k = new Canvas(paper);
+            k.drawColor(c[0]); k.scale(u, u);
+            if (!plain) {
+                fill.setColor(0xFFFFFFFF);
+                fill.setShader(new RadialGradient(w / 2, h * 0.3f, Math.max(w, h) * 0.62f, mix(c[4], c[0], 0.085f), c[0], Shader.TileMode.CLAMP));
+                box.set(0, 0, w, h); k.drawRect(box, fill); fill.setShader(null);
+            }
+            pen.setStyle(Paint.Style.STROKE);
+            for (int i = 0; i < (plain ? 1 : 2); i++) {   // scooped corners
+                float a = i == 0 ? 12 : 20, s = i == 0 ? 42 : 52, m = i == 0 ? 30 : 38;
+                Path p = new Path();
+                p.moveTo(s, a); p.lineTo(w - s, a); p.quadTo(w - s + 2, s - 2, w - a, s); p.lineTo(w - a, h - s); p.quadTo(w - s + 2, h - s + 2, w - s, h - a);
+                p.lineTo(s, h - a); p.quadTo(s - 2, h - s + 2, a, h - s); p.lineTo(a, s); p.quadTo(s - 2, s - 2, s, a); p.close();
+                pen.setStrokeWidth(i == 0 ? 2.2f : 1.5f); pen.setColor(i == 0 ? edge : c[3]); k.drawPath(p, pen);
+            }
+            fill.setColor(c[4]);
+            float[][] d = {{22, 22, 6, 6}, {w - 22, 22, 6, 6}, {22, h - 22, 6, 6}, {w - 22, h - 22, 6, 6}, {w / 2, 12, 10, 8}, {w / 2 - 36, 12, 5, 4}, {w / 2 + 36, 12, 5, 4}};
+            for (float[] q : d) { Path p = new Path(); p.moveTo(q[0], q[1] - q[3]); p.lineTo(q[0] + q[2], q[1]); p.lineTo(q[0], q[1] + q[3]); p.lineTo(q[0] - q[2], q[1]); p.close(); k.drawPath(p, fill); }
+        }
+        box.set(0, 0, pw, ph); g.drawBitmap(paper, null, box, image);
+    }
+
+    private static final int BARE = 0, SLOT = 1, DISC = 2, DISC_ON = 3, SOLID = 4;
+    /** An icon in the middle of x, y; kept as a picture too. SLOT: in a square with a glow, DISC: in a round button, SOLID: filled */
+    private void icon(int which, float x, float y, float size, int color, int kind, int glow) {
+        int px = Math.max(4, Math.round(size * u));
+        long key = ((long) color << 32) ^ ((long) glow << 14) ^ ((long) px << 40) ^ which << 4 ^ kind;
+        Bitmap b = marks.get(key);
+        if (b == null) {
+            if (marks.size() > 160) marks.clear();
+            b = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888);
+            Canvas k = new Canvas(b); k.scale(px / 100f, px / 100f);
+            float in = 100;
+            if (kind == SLOT) {
+                fill.setColor(edge); box.set(0, 0, 100, 100); k.drawRect(box, fill);
+                fill.setColor(plain ? c[0] : 0xFFFFFFFF); if (!plain) fill.setShader(new RadialGradient(50, 50, 62, glow, mix(c[0], 0xFF000000, 0.7f), Shader.TileMode.CLAMP));
+                box.set(2, 2, 98, 98); k.drawRect(box, fill); fill.setShader(null); in = 62;
+            } else if (kind == DISC || kind == DISC_ON) {
+                fill.setColor(kind == DISC_ON ? c[4] : edge); k.drawCircle(50, 50, 50, fill);
+                fill.setColor(kind == DISC_ON ? mix(c[4], c[1], 0.18f) : c[1]); k.drawCircle(50, 50, 47.5f, fill); in = 54;
+            }
+            float f = in / 24, off = (100 - in) / 2;
+            k.save(); k.translate(off, off); k.scale(f, f);
+            Paint p = kind == SOLID ? fill : pen;
+            p.setColor(color); pen.setStyle(Paint.Style.STROKE); pen.setStrokeWidth(plain ? 2 : 1.6f); pen.setStrokeCap(Paint.Cap.ROUND); pen.setStrokeJoin(Paint.Join.ROUND);
+            k.drawPath(ThorIcons.path(which), p); k.restore();
+            marks.put(key, b);
+        }
+        float l = Math.round((x - size / 2) * u) / u, t = Math.round((y - size / 2) * u) / u;
+        box.set(l, t, l + px / u, t + px / u); g.drawBitmap(b, null, box, image);
+    }
+
+    private void face(float size, boolean bold) {
+        boolean t = bold && !keys;
+        text.setTypeface(plain ? bold ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT : t ? title : body);
+        text.setTextSize(size * big * (plain ? 1 : t ? 0.92f : 1.13f));   // the text face is small for its size
+    }
     private float write(String s, float x, float y, float size, int color, int align, boolean bold, float max) {
-        size *= big;
-        text.setTextSize(size); text.setTypeface(bold ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT); text.setColor(color);
+        face(size, bold); text.setColor(color);
         text.setTextAlign(align == 0 ? Paint.Align.LEFT : align == 1 ? Paint.Align.CENTER : Paint.Align.RIGHT);
         float wide = text.measureText(s);
         if (max > 0 && wide > max) {
             float fit = Math.max(0.78f, max / wide);
-            text.setTextSize(size * fit); wide = text.measureText(s);
+            face(size * fit, bold); wide = text.measureText(s);
             while (wide > max && s.length() > 2) { s = s.substring(0, s.length() - 2).trim() + "\u2026"; wide = text.measureText(s); }
         }
         g.drawText(s, x, y, text);
@@ -92,11 +180,10 @@ final class ThorPanel {
     }
     /** Text over several lines; returns the y below it */
     private float wrap(String s, float x, float y, float size, int color, float max, boolean show) {
-        text.setTextSize(size * big); text.setTypeface(Typeface.DEFAULT);
         String line = "";
         for (String word : s.split(" ")) {
             String t = line.isEmpty() ? word : line + " " + word;
-            text.setTextSize(size * big); text.setTypeface(Typeface.DEFAULT);
+            face(size, false);
             if (!line.isEmpty() && text.measureText(t) > max) { if (show) write(line, x, y, size, color, 0, false, 0); y += size * big * 1.32f; line = word; } else line = t;
         }
         if (show) write(line, x, y, size, color, 0, false, 0);
@@ -104,18 +191,35 @@ final class ThorPanel {
     }
     private Zone zone(float l, float t, float r, float b, int id, int arg) { Zone z = new Zone(); z.l = l; z.t = t; z.r = r; z.b = b; z.id = id; z.arg = arg; zones.add(z); return z; }
     private boolean held(int id, int arg) { return down != null && !dragged && down.id == id && down.arg == arg; }
-    private void button(float l, float t, float r, float b, String s, String sub, int id, int arg, boolean on) {
+    private void button(float l, float t, float r, float b, String s, String sub, int id, int arg, boolean on) { button(l, t, r, b, s, sub, id, arg, on, c[5]); }
+    private void button(float l, float t, float r, float b, String s, String sub, int id, int arg, boolean on, int ink) {
         boolean p = held(id, arg);
-        rect(l, t, r, b, 20, p || on ? c[4] : c[3]);
-        rect(l + 3, t + 3, r - 3, b - 3, 17, p ? c[2] : c[1]);
-        float mid = (t + b) / 2, size = Math.min(40, (b - t) * 0.42f);
+        card(l, t, r, b, p || on ? c[4] : edge, p ? c[2] : on ? mix(c[4], c[1], 0.16f) : c[1], false);
+        float mid = (t + b) / 2, size = Math.min(keys ? 40 : 33, (b - t) * 0.42f);
         boolean two = sub != null && !sub.isEmpty();
-        write(s, (l + r) / 2, mid + size * 0.35f * big - (two ? size * 0.52f : 0), size, on ? c[4] : c[5], 1, true, r - l - 24);
-        if (two) write(sub, (l + r) / 2, mid + size * 0.35f * big + size * 0.62f, size * 0.72f, c[6], 1, false, r - l - 24);
+        write(s, (l + r) / 2, mid + size * 0.35f * big - (two ? size * 0.55f : 0), size, on ? c[4] : ink, 1, true, r - l - 20);
+        if (two) write(sub, (l + r) / 2, mid + size * 0.35f * big + size * 0.66f, size * 0.82f, c[6], 1, false, r - l - 20);
         zone(l, t, r, b, id, arg);
     }
+    /** A round button with an icon */
+    private void disc(float x, float y, int which, int id, int arg, boolean on) {
+        boolean p = held(id, arg);
+        icon(which, x, y, 92, on || p ? c[4] : c[5], on || p ? DISC_ON : DISC, 0);
+        zone(x - 52, y - 52, x + 52, y + 52, id, arg);
+    }
+    /** The page's name, and what is right of it; returns where that starts */
+    private void header(String name, String right) {
+        float wide = right.isEmpty() ? 0 : write(right, w - M - 8, 74, 29, c[6], 2, false, (w - 2 * M) * 0.52f);
+        write(name, M + 8, 76, 38, c[4], 0, true, w - 2 * M - wide - 50);
+    }
+    /** Two choices in the header's right corner. Also covers what scrolled under the header */
+    private void pair(String a, String b, int id, boolean second) {
+        zone(0, 0, w, TOP, 0, 0);
+        float wide = Math.min(210, (w - 2 * M) * 0.26f), r = w - M;
+        button(r - 2 * wide - 10, 30, r - wide - 10, 92, a, null, id, 0, !second); button(r - wide, 30, r, 92, b, null, id, 1, second);
+    }
 
-    private static final int TAB = 1, OFF = 2, ACT = 3, EDIT = 4, SLOT = 5, ADD = 6, PICK = 7, RENAME = 8, LEFT = 9, RIGHT = 10, DELETE = 11, DONE = 12, ZOOM = 13, FOLLOW = 14, PIN = 15,
+    private static final int TAB = 1, OFF = 2, ACT = 3, EDIT = 4, SLOTS = 5, ADD = 6, PICK = 7, RENAME = 8, LEFT = 9, RIGHT = 10, DELETE = 11, DONE = 12, ZOOM = 13, FOLLOW = 14, PIN = 15,
             PICTURE = 16, UNPIN = 17, SIDE = 18, QUEST = 19, STEP = 20, REGION = 21, BOSS = 22, GFX = 23, FPS = 24, GEN = 25, THEME = 26, TOGGLE = 27, NOTE = 28, NOTENEW = 29, NOTEDEL = 30,
             KEY = 31, MAPAREA = 32, ORDER = 33, FITOFF = 34, REFIT = 35, CLEAR = 36, PAGE = 37, TEST = 38, OPTION = 39, DRIVER = 40, THREADS = 41, LIGHTER = 42, COOL = 43, COOLTEST = 44;
     private static final String[] TOGGLES = {"notes", "large", "hidebosses", "slim", "hidemap"};
@@ -123,118 +227,159 @@ final class ThorPanel {
     void draw(Canvas canvas, long now) {
         synchronized (store) {
             g = canvas; zones.clear();
-            c = COLORS[Math.max(0, Math.min(COLORS.length - 1, store.num("theme", 0)))];
-            big = store.on("large", false) ? 1.16f : 1;
+            int theme = Math.max(0, Math.min(COLORS.length - 1, store.num("theme", 0)));
+            c = COLORS[theme]; plain = theme == 5; edge = plain ? 0xFFFFFFFF : mix(c[4], c[0], 0.5f);
+            big = store.on("large", false) ? 1.16f : 1; keys = false; measuring = false;
             if (dim) { g.drawColor(0xFF000000); return; }
             if (noticeUntil > now + 60000) noticeUntil = now + 6000;   // set by a touch, which has no clock
-            g.drawColor(c[0]);
+            ground(theme);
             g.save(); g.scale(u, u);
             if (tab == NOTES && !store.on("notes", true)) tab = HOME;
-            float end = h - 104;
+            float end = low();
             reach = 0;
             if (typed != null) keyboard();
             else {
-                if (tab == HOME) home(end); else if (tab == MAP) map(end); else if (tab == QUESTS) quests(end); else if (tab == SETTINGS) settings(end); else notes(end);
+                if (tab == HOME) home(end); else if (tab == MAP) map(end); else if (tab == QUESTS) quests(end); else if (tab == SETTINGS) settings(end); else if (tab == STATS) stats(end); else notes(end);
                 tabs(end);
             }
             if (now < noticeUntil && !notice.isEmpty()) {
-                rect(40, 14, w - 40, 96, 20, c[4]); rect(43, 17, w - 43, 93, 17, c[2]);
-                write(notice, w / 2, 67, 34, c[5], 1, true, w - 140);
+                card(M, 26, w - M, 98, c[4], c[2], false);
+                write(notice, w / 2, 73, 33, c[5], 1, false, w - 2 * M - 40);
             }
             g.restore(); g = null;
         }
     }
+    /** Where the tabs start */
+    private float low() { return h - FOOT - TABS_TALL; }
 
+    private static final int[] ORDER_OF = {HOME, MAP, QUESTS, NOTES, STATS, SETTINGS}, TAB_ICONS = {ThorIcons.HOME, ThorIcons.MAP, ThorIcons.QUESTS, ThorIcons.SETTINGS, ThorIcons.NOTES, ThorIcons.STATS};
     private void tabs(float y) {
-        int n = store.on("notes", true) ? 5 : 4;
-        rect(0, y, w, h, 0, c[1]); rect(0, y, w, y + 3, 0, c[3]);
-        float off = 120, one = (w - off) / n;
-        for (int i = 0; i < n; i++) {
-            if (tab == i) rect(i * one + 24, y, (i + 1) * one - 24, y + 7, 3, c[4]);
-            write(TABS[i], i * one + one / 2, y + 66, 34, tab == i ? c[4] : c[6], 1, tab == i, one - 16);
-            zone(i * one, y, (i + 1) * one, h, TAB, i);
+        boolean notes = store.on("notes", true);
+        int n = notes ? 7 : 6, k = 0; float one = (w - 2 * M) / n, bottom = h - FOOT;
+        zone(0, y - 8, w, h, 0, 1);   // what scrolled under the tabs cannot be touched there
+        rect(M, y, w - M, y + 2, 0, c[3]);
+        for (int i : ORDER_OF) {
+            if (i == NOTES && !notes) continue;
+            tabAt(M + k++ * one, y, one, bottom, TABS[i], TAB_ICONS[i], tab == i, TAB, i);
         }
-        write("Off", w - off / 2, y + 66, 32, held(OFF, 0) ? c[4] : c[6], 1, false, off - 10);
-        zone(w - off, y, w, h, OFF, 0);
+        tabAt(M + k * one, y, one, bottom, "Off", ThorIcons.OFF, false, OFF, 0);
+    }
+    private void tabAt(float l, float y, float one, float bottom, String s, int which, boolean on, int id, int arg) {
+        boolean lit = on || held(id, arg);
+        if (on) { rect(l, y + 2, l + one, bottom, 0, mix(c[4], c[0], 0.13f)); rect(l, y, l + one, y + 3, 0, c[4]); }
+        icon(which, l + one / 2, y + 42, 50, lit ? c[4] : c[6], BARE, 0);
+        write(s, l + one / 2, y + 98, 26, lit ? c[4] : c[6], 1, false, one - 8);
+        zone(l, y, l + one, h, id, arg);
     }
 
     // ---- home ----
 
-    private void bar(String name, int now, int max, int color, float y, float tall) {
-        float x = 118, end = w - 240;
-        write(name, 40, y + tall * 0.8f, 32, c[6], 0, true, 0);
-        rect(x, y, end, y + tall, 8, c[3]);
-        float at = max > 0 ? Math.min(1f, now / (float) max) : 0;
-        if (at > 0) rect(x, y, x + Math.max(16, (end - x) * at), y + tall, 8, color);
-        write(now + " / " + max, w - 40, y + tall * 0.8f, 32, c[5], 2, false, 190);
+    private void bar(String name, int now, int max, int color, float y, float tall, float right) {
+        float x = M + 62, end = right - 172;
+        write(name, M + 4, y + tall / 2 + 10, 27, c[6], 0, true, 0);
+        card(x, y, end, y + tall, edge, mix(c[0], 0xFF000000, 0.6f), false);
+        float at = max > 0 ? Math.max(0, Math.min(1f, now / (float) max)) : 0;
+        if (at > 0) rect(x + 5, y + 5, x + 5 + (end - x - 10) * at, y + tall - 5, 0, color);
+        write(now + " / " + max, right, y + tall / 2 + 10, 28, c[5], 2, false, 162);
     }
-    private void number(String label, String value, float x, float y, int color, int align, float max) {
-        write(label, x, y, 28, c[6], align, false, max); write(value, x, y + 58, 54, color, align, true, max);
+    private void number(String label, String value, float l, float y, int color, float size) {
+        float wide = write(label, l, y, 28, c[6], 0, false, 0);
+        write(value, w - M - 4, y, size, color, 2, true, w - M - l - wide - 16);
     }
     static String commas(int n) { return String.format(Locale.US, "%,d", n); }
 
-    private String slotName(int act) {
-        if (act < POUCH || act > POUCH + 3 || slots == null) return "";
+    private int slotItem(int act) {
+        if (act < POUCH || act > POUCH + 3 || slots == null) return -1;
         int[] order = ORDERS[Math.abs(store.num("pouch", 0)) % ORDERS.length];
-        return item(slots[10 + order[act - POUCH]]);
+        return slots[10 + order[act - POUCH]];
     }
-    private String item(int id) {
+    private String named(int id) {
         if (id == 0) return "Empty";
         String n = store.items.get(id);
-        if (n == null) n = "Item " + id;
-        Integer k = counts == null ? null : counts.get(id);
-        boolean many = k != null && (k > 1 || n.startsWith("Flask"));
-        return many ? n + "  x" + k : n;
+        return n == null ? "Item " + id : n;
     }
+    private int many(int id, String name) {
+        Integer k = counts == null || id <= 0 ? null : counts.get(id);
+        return k != null && (k > 1 || name.startsWith("Flask")) ? k : -1;
+    }
+    private String item(int id) { String n = named(id); int k = many(id, n); return k >= 0 ? n + "  x" + k : n; }
+
+    private static final int[] ACT_ICONS = {ThorIcons.MAP, ThorIcons.MENU, ThorIcons.GEM, ThorIcons.SPARK, ThorIcons.POUCH, ThorIcons.POUCH, ThorIcons.POUCH, ThorIcons.POUCH, ThorIcons.USE, ThorIcons.USE,
+            ThorIcons.NEXT, ThorIcons.SPARK, ThorIcons.SWORD, ThorIcons.SHIELD, ThorIcons.BOTH, ThorIcons.BOTH, ThorIcons.CROUCH, ThorIcons.LOCK, ThorIcons.SKILL, ThorIcons.JUMP};
+    private static final int CRIMSON = 0xFFF0958A, CERULEAN = 0xFF93B9F2, TEAL = 0xFF9FD0E8;
 
     private void home(float end) {
-        write(perf, 40, 54, 30, c[6], 0, false, w - 420);
-        write(session, w - 190, 54, 30, c[6], 2, false, 0);
-        button(w - 165, 12, w - 24, 76, editing ? "Done" : "Edit", null, EDIT, 0, editing);
-        float y = 96;
+        header(editing ? edited >= 0 ? "Button " + (edited + 1) : "Edit buttons" : place != null ? areaName(place.block) : "Elden Ring", "");
+        button(w - M - 130, 30, w - M, 92, editing ? "Done" : "Edit", null, EDIT, 0, editing);
+        float y = TOP;
         if (!editing) {
+            write(stats.brief() + "   " + session, w - M - 152, 74, 28, c[6], 2, false, (w - 2 * M) * 0.42f);
             boolean slim = store.on("slim", false);
             if (status != null) {
-                float tall = slim ? 30 : 38, step = tall + 14;
-                bar("HP", status.hp, status.maxHp, HP, y, tall); bar("FP", status.fp, status.maxFp, FP, y + step, tall); bar("ST", status.stamina, status.maxStamina, ST, y + 2 * step, tall);
-                y += 3 * step + 26;
+                float tall = slim ? 27 : 36, step = tall + (slim ? 9 : 12), mid = w - M - Math.min(390, (w - 2 * M) * 0.35f);
+                bar("HP", status.hp, status.maxHp, HP, y, tall, mid - 34); bar("FP", status.fp, status.maxFp, FP, y + step, tall, mid - 34); bar("ST", status.stamina, status.maxStamina, ST, y + 2 * step, tall, mid - 34);
+                rect(mid - 14, y, mid - 12.5f, y + 2 * step + tall, 0, c[3]);
                 int lost = store.num("dropped", 0);
-                float third = (w - 80) / 3;
-                number("Runes", status.runes < 0 ? "--" : commas(status.runes), 40, y, c[4], 0, third - 10);
-                number("Dropped", lost > 0 ? commas(lost) : "None", w / 2, y, lost > 0 ? 0xFFF08A7C : c[6], 1, third - 10);
-                number("Deaths", String.valueOf(store.deaths), w - 40, y, c[5], 2, third - 10);
-                y += 84;
-            } else { write(message, w / 2, y + 110, 36, c[6], 1, false, w - 80); y += 210; }
+                number("Runes", status.runes < 0 ? "--" : commas(status.runes), mid + 8, y + tall / 2 + 13, c[4], slim ? 34 : 42);
+                number("Dropped", lost > 0 ? commas(lost) : "None", mid + 8, y + step + tall / 2 + 11, lost > 0 ? RED : c[6], slim ? 29 : 32);
+                number("Deaths", String.valueOf(store.deaths), mid + 8, y + 2 * step + tall / 2 + 11, c[5], slim ? 29 : 32);
+                y += 3 * step + 4;
+            } else { write(message, w / 2, y + 78, 33, c[6], 1, false, w - 2 * M - 20); y += 142; }
             if (slots != null && !slim) {
                 StringBuilder s = new StringBuilder();
                 for (int i = 0; i < 10; i++) if (slots[i] != 0) s.append(s.length() == 0 ? "" : "   \u00B7   ").append(item(slots[i]));
-                if (s.length() > 0) { write(s.toString(), 40, y + 30, 28, c[6], 0, false, w - 80); y += 50; }
+                if (s.length() > 0) { write(s.toString(), M + 4, y + 28, 27, c[6], 0, false, w - 2 * M - 8); y += 42; }
             }
+            y += 6;
         } else if (edited >= 0) { edit(end); return; }
-        else { write("Tap a button to change it", 40, y + 34, 32, c[6], 0, false, 0); y += 62; }
+        else { write("Tap a button to change it", M + 8, y + 26, 30, c[6], 0, false, 0); y += 46; }
         int n = store.buttons.size() + (editing && store.buttons.size() < 15 ? 1 : 0), cols = 3, rows = Math.max(1, (n + cols - 1) / cols);
-        float gap = 14, wide = (w - 80 - gap * (cols - 1)) / cols, tall = Math.min(170, (end - y - 16 - gap * (rows - 1)) / rows);
+        float gap = 12, wide = (w - 2 * M - gap * (cols - 1)) / cols, tall = Math.min(212, (end - y - 14 - gap * (rows - 1)) / rows);
         for (int i = 0; i < n; i++) {
-            float l = 40 + i % cols * (wide + gap), t = y + i / cols * (tall + gap);
-            if (i == store.buttons.size()) { button(l, t, l + wide, t + tall, "+ Add", null, ADD, 0, false); continue; }
+            float l = M + i % cols * (wide + gap), t = y + i / cols * (tall + gap);
+            if (i == store.buttons.size()) { action(l, t, l + wide, t + tall, "Add", "A new button", ThorIcons.PLUS, c[4], 0, -1, ADD, 0); continue; }
             ThorStore.Button b = store.buttons.get(i);
-            String in = slotName(b.act);
             boolean own = !b.name.isEmpty();
-            button(l, t, l + wide, t + tall, own ? b.name : ACTS[b.act], editing && own ? ACTS[b.act] : in, editing ? SLOT : ACT, editing ? i : i << 8 | b.act, false);
+            int id = slotItem(b.act), which = ACT_ICONS[b.act], ink = c[4], count = -1; String sub = own ? ACTS[b.act] : "";
+            if (id >= 0) {
+                String in = named(id); count = many(id, in);
+                if (!editing || !own) sub = in.startsWith("Flask of ") ? in.substring(9) : in;
+                if (id == 0) ink = c[6];
+                else if (in.startsWith("Flask")) { which = ThorIcons.FLASK; ink = in.contains("Crimson") ? CRIMSON : in.contains("Cerulean") ? CERULEAN : c[4]; }
+                else if (in.contains("Steed Whistle")) { which = ThorIcons.HORSE; ink = TEAL; }
+            } else if (b.act == 3 || b.act == 11) ink = CERULEAN;
+            action(l, t, l + wide, t + tall, own ? b.name : ACTS[b.act], sub, which, ink, id == 0 ? c[6] : ink, count, editing ? SLOTS : ACT, editing ? i : i << 8 | b.act);
         }
+    }
+
+    /** One of the player's buttons: its icon in a slot, its name, what it holds */
+    private void action(float l, float t, float r, float b, String name, String sub, int which, int ink, int glow, int count, int id, int arg) {
+        boolean p = held(id, arg); float tall = b - t, side = Math.min(96, tall - 30), mid = (t + b) / 2, x = l + 18 + side / 2;
+        card(l, t, r, b, p ? c[4] : edge, p ? c[2] : c[1], true);
+        icon(which, x, mid, side, ink, SLOT, mix(glow == 0 ? c[4] : glow, 0xFF000000, 0.27f));
+        if (count >= 0) write(String.valueOf(count), x + side / 2 - 6, mid + side / 2 - 6, 30, c[5], 2, true, 0);
+        float at = l + side + 34, room = r - at - 14;
+        if (sub.isEmpty()) write(name, at, mid + 11, 31, c[5], 0, true, room);
+        else {
+            face(27, false);
+            int cut = text.measureText(sub) > room && tall > 128 ? sub.lastIndexOf(' ', Math.max(1, sub.length() * 2 / 3)) : -1;   // two lines where there is room
+            write(name, at, mid - (cut > 0 ? 18 : 3), 31, c[5], 0, true, room);
+            write(cut > 0 ? sub.substring(0, cut) : sub, at, mid + (cut > 0 ? 17 : 32), 27, c[6], 0, false, room);
+            if (cut > 0) write(sub.substring(cut + 1), at, mid + 49, 27, c[6], 0, false, room);
+        }
+        zone(l, t, r, b, id, arg);
     }
 
     private void edit(float end) {
         ThorStore.Button b = store.buttons.get(edited);
-        write("Button " + (edited + 1), 40, 128, 34, c[6], 0, true, 0);
-        float q = (w - 80 - 3 * 14) / 4;
+        float q = (w - 2 * M - 3 * 12) / 4;
         String[] s = {"Rename", "Move back", "Move on", "Delete"}; int[] id = {RENAME, LEFT, RIGHT, DELETE};
-        for (int i = 0; i < 4; i++) button(40 + i * (q + 14), 150, 40 + i * (q + 14) + q, 236, s[i], null, id[i], 0, false);
-        write("Name: " + (b.name.isEmpty() ? "(what it does)" : b.name), 40, 290, 32, c[5], 0, false, w - 80);
+        for (int i = 0; i < 4; i++) button(M + i * (q + 12), TOP, M + i * (q + 12) + q, TOP + 80, s[i], null, id[i], 0, false);
+        write("Name: " + (b.name.isEmpty() ? "what it does" : b.name), M + 8, TOP + 124, 30, c[5], 0, false, w - 2 * M - 16);
         int cols = 4, rows = (ACTS.length + cols - 1) / cols;
-        float y = 320, tall = Math.min(120, (end - y - 16 - 12 * (rows - 1)) / rows);
+        float y = TOP + 146, tall = Math.min(120, (end - y - 14 - 12 * (rows - 1)) / rows);
         for (int i = 0; i < ACTS.length; i++) {
-            float l = 40 + i % cols * (q + 14), t = y + i / cols * (tall + 12);
+            float l = M + i % cols * (q + 12), t = y + i / cols * (tall + 12);
             button(l, t, l + q, t + tall, ACTS[i], null, PICK, i, b.act == i);
         }
     }
@@ -242,7 +387,8 @@ final class ThorPanel {
     // ---- map: north up; x grows to the east and z to the north ----
 
     private float sx(float x) { return w / 2 + (x - mapX) * zoom; }
-    private float sy(float z, float end) { return end / 2 - (z - mapZ) * zoom; }
+    private static final int SKY = 100;   // the map's top
+    private float sy(float z, float end) { return (SKY + end) / 2 - (z - mapZ) * zoom; }
 
     static String areaName(int a) {
         if (a == 60) return "The Lands Between";
@@ -256,14 +402,22 @@ final class ThorPanel {
     }
 
     private void map(float end) {
+        end -= 10;
         if (place != null && follow && fitStep == 0) { mapArea = place.area; mapX = place.x; mapZ = place.z; }
         if (mapArea == 0) {
-            write(place == null ? "The map starts once your position is found" : "", w / 2, end / 2 - 10, 36, c[6], 1, false, w - 80);
+            header("Map", stats.brief());
+            icon(ThorIcons.MAP, w / 2, end / 2 - 110, 110, edge, BARE, 0);
+            write(place == null ? "The map starts once your position is found" : "", w / 2, end / 2 + 4, 34, c[6], 1, false, w - 80);
             write("Load your character and walk around for a moment", w / 2, end / 2 + 44, 30, c[6], 1, false, w - 80);
             return;
         }
         ThorStore.Area a = store.area(mapArea);
-        g.save(); g.clipRect(0, 0, w, end);
+        if (fitStep == 0) {
+            header(areaName(place != null && place.area == mapArea ? place.block : mapArea), stats.brief() + (status != null && status.runes >= 0 ? "   Runes " + commas(status.runes) : ""));
+        }
+        float side = 32;
+        rect(side - 2, SKY - 2, w - side + 2, end + 2, 0, edge); rect(side, SKY, w - side, end, 0, c[0]);
+        g.save(); g.clipRect(side, SKY, w - side, end);
         if (fitStep > 0) { fitting(end); g.restore(); return; }
         boolean real = art != null && art.ready() && mapArea <= 62, pic = !real && picture != null && a.scale != 0;
         if (real) tiles(a, end);
@@ -296,20 +450,21 @@ final class ThorPanel {
         }
         if (place != null && place.area == mapArea) arrow(sx(place.x), sy(place.z, end));
         g.restore();
-        zone(0, 0, w, end, 0, 0);
-        rect(24, 20, 44 + 560, 92, 18, c[1]);
-        write(areaName(place != null && place.area == mapArea ? place.block : mapArea), 48, 69, 34, c[5], 0, true, 530);
+        zone(side, SKY, w - side, end, 0, 0);
         String state = art == null || real ? "" : art.state();
-        if (!state.isEmpty()) { rect(24, 100, 604, 152, 14, c[1]); write(state, 44, 136, 26, c[6], 0, false, 540); }
-        float r = w - 24, l = r - 178, t = 20;
-        button(l, t, r, t + 92, "+", null, ZOOM, 1, false); button(l, t + 104, r, t + 196, "\u2212", null, ZOOM, 0, false);
-        button(l, t + 208, r, t + 300, "Follow", null, FOLLOW, 0, follow); button(l, t + 312, r, t + 404, "Pin", null, PIN, 0, false);
-        button(l, t + 416, r, t + 508, "Layer", null, MAPAREA, mapArea == 60 ? 62 : mapArea == 62 ? 61 : 60, false);
-        if (!real) button(l, t + 520, r, t + 612, "Image", null, PICTURE, 0, pic);
+        if (!state.isEmpty()) { card(side + 16, SKY + 16, side + 596, SKY + 72, edge, c[1], false); write(state, side + 36, SKY + 54, 26, c[6], 0, false, 540); }
+        float x = w - side - 66, t = SKY + 64;
+        disc(x, t, ThorIcons.PLUS, ZOOM, 1, false); disc(x, t + 108, ThorIcons.MINUS, ZOOM, 0, false); disc(x, t + 216, ThorIcons.LOCK, FOLLOW, 0, follow); disc(x, t + 324, ThorIcons.PIN, PIN, 0, false);
+        disc(x, t + 432, ThorIcons.LAYERS, MAPAREA, mapArea == 60 ? 62 : mapArea == 62 ? 61 : 60, false);
+        if (!real) disc(x, t + 540, ThorIcons.PICTURE, PICTURE, 0, pic);
+        int lost = store.num("dropped", 0);
         if (chosen != null) {
-            rect(24, end - 118, w - 200, end - 20, 20, c[3]); rect(27, end - 115, w - 203, end - 23, 17, c[1]);
-            write(chosen.name, 54, end - 56, 34, c[5], 0, false, w - 480);
-            button(w - 390, end - 106, w - 215, end - 32, "Remove", null, UNPIN, 0, false);
+            card(side + 16, end - 104, w - side - 150, end - 16, edge, c[1], false);
+            write(chosen.name, side + 40, end - 49, 32, c[5], 0, false, w - 2 * side - 400);
+            button(w - side - 340, end - 94, w - side - 160, end - 26, "Remove", null, UNPIN, 0, false);
+        } else if (lost > 0) {
+            String words = "Dropped runes: " + commas(lost); face(29, false); float wide = text.measureText(words) + 48;
+            card(side + 16, end - 80, side + 16 + wide, end - 16, edge, c[1], false); write(words, side + 40, end - 38, 29, RED, 0, false, 0);
         }
     }
 
@@ -340,22 +495,24 @@ final class ThorPanel {
     }
 
     private void arrow(float x, float y) {
-        fill.setColor(0xFF000000); g.drawCircle(x, y, 23, fill); fill.setColor(c[4]); g.drawCircle(x, y, 18, fill);
-        if (!moved) return;
-        for (int i = 1; i <= 3; i++) { float d = 18 + i * 8; g.drawCircle(x + (float) Math.sin(heading) * d, y - (float) Math.cos(heading) * d, 11 - i * 2.6f, fill); }
+        if (!moved) { fill.setColor(0xFF000000); g.drawCircle(x, y, 21, fill); fill.setColor(0xFFF6F0E2); g.drawCircle(x, y, 15, fill); return; }
+        g.save(); g.translate(x, y); g.rotate((float) Math.toDegrees(heading));
+        icon(ThorIcons.ARROW, 0, 0, 78, 0xFF000000, SOLID, 0); icon(ThorIcons.ARROW, 0, -1, 56, 0xFFF6F0E2, SOLID, 0);
+        g.restore();
     }
 
     /** Placing the user's picture: they drag it until the mark is on where they stand, twice, a good walk apart */
     private void fitting(float end) {
+        float mid = (SKY + end) / 2;
         float pw = picture.getWidth() * fitScale, ph = picture.getHeight() * fitScale;
-        box.set(w / 2 - fitX * fitScale, end / 2 - fitY * fitScale, w / 2 - fitX * fitScale + pw, end / 2 - fitY * fitScale + ph);
+        box.set(w / 2 - fitX * fitScale, mid - fitY * fitScale, w / 2 - fitX * fitScale + pw, mid - fitY * fitScale + ph);
         g.drawBitmap(picture, null, box, image);
-        fill.setColor(0xFF000000); box.set(w / 2 - 60, end / 2 - 4, w / 2 + 60, end / 2 + 4); g.drawRect(box, fill); box.set(w / 2 - 4, end / 2 - 60, w / 2 + 4, end / 2 + 60); g.drawRect(box, fill);
-        fill.setColor(c[4]); box.set(w / 2 - 58, end / 2 - 2, w / 2 + 58, end / 2 + 2); g.drawRect(box, fill); box.set(w / 2 - 2, end / 2 - 58, w / 2 + 2, end / 2 + 58); g.drawRect(box, fill);
-        zone(0, 0, w, end, 0, 0);
-        rect(24, 20, w - 200, 150, 18, c[1]);
-        wrap(fitStep == 1 ? "Drag the picture until the cross is exactly where you are standing, then tap Here." : "Now travel at least 500 m away, line it up again and tap Here.", 48, 68, 32, c[5], w - 270, true);
-        button(w - 174, 20, w - 24, 112, "+", null, ZOOM, 1, false); button(w - 174, 124, w - 24, 216, "\u2212", null, ZOOM, 0, false);
+        fill.setColor(0xFF000000); box.set(w / 2 - 60, mid - 4, w / 2 + 60, mid + 4); g.drawRect(box, fill); box.set(w / 2 - 4, mid - 60, w / 2 + 4, mid + 60); g.drawRect(box, fill);
+        fill.setColor(c[4]); box.set(w / 2 - 58, mid - 2, w / 2 + 58, mid + 2); g.drawRect(box, fill); box.set(w / 2 - 2, mid - 58, w / 2 + 2, mid + 58); g.drawRect(box, fill);
+        zone(0, SKY, w, end, 0, 0);
+        card(48, SKY + 16, w - 200, SKY + 134, edge, c[1], false);
+        wrap(fitStep == 1 ? "Drag the picture until the cross is exactly where you are standing, then tap Here." : "Now travel at least 500 m away, line it up again and tap Here.", 70, SKY + 62, 30, c[5], w - 300, true);
+        disc(w - 98, SKY + 64, ThorIcons.PLUS, ZOOM, 1, false); disc(w - 98, SKY + 172, ThorIcons.MINUS, ZOOM, 0, false);
         button(w / 2 - 330, end - 120, w / 2 - 10, end - 24, "Cancel", null, FITOFF, 0, false); button(w / 2 + 10, end - 120, w / 2 + 330, end - 24, "Here", null, FITOFF, 1, true);
     }
 
@@ -379,23 +536,29 @@ final class ThorPanel {
 
     // ---- lists ----
 
-    private boolean seen(float t, float b, float top, float end) { return b > top && t < end; }
-    private void row(float t, float tall, String s, String right, int id, int arg, boolean open, boolean done, float top, float end) {
-        if (!seen(t, t + tall, top, end)) return;
-        rect(40, t, w - 40, t + tall - 10, 16, held(id, arg) ? c[2] : c[1]);
-        write(s, 66, t + tall / 2 + 8, 36, done ? c[6] : open ? c[4] : c[5], 0, true, w - 330);
-        write(right, w - 66, t + tall / 2 + 8, 30, done ? c[4] : c[6], 2, false, 220);
-        zone(40, Math.max(top, t), w - 40, Math.min(end, t + tall - 10), id, arg);
+    private boolean seen(float t, float b, float top, float end) { return !measuring && b > top && t < end; }
+    /** A list's card: a name, how far it is, and room below for what it opens to */
+    private void row(float t, float tall, float all, String s, int n, int of, int id, int arg, boolean open, float top, float end) {
+        if (!seen(t, t + all, top, end)) return;
+        boolean done = n == of;
+        card(M, t, w - M, t + all - 12, open || held(id, arg) ? mix(c[4], c[0], 0.65f) : edge, held(id, arg) ? c[2] : c[1], false);
+        float mid = t + (tall - 12) / 2, r = w - M - 24, l = r - 110 - Math.min(400, (w - 2 * M) * 0.34f);
+        write(s, M + 24, mid + 11, 32, done ? c[6] : open ? c[4] : c[5], 0, true, l - M - 48);
+        rect(l, mid - 6, r - 110, mid + 6, 0, c[3]); rect(l + 1.5f, mid - 4.5f, r - 111.5f, mid + 4.5f, 0, mix(c[0], 0xFF000000, 0.6f));
+        if (n > 0) rect(l + 1.5f, mid - 4.5f, l + 1.5f + (r - l - 113) * n / of, mid + 4.5f, 0, c[4]);
+        write(n + " / " + of, r, mid + 10, 28, done ? c[4] : c[6], 2, false, 104);
+        zone(M, Math.max(top, t), w - M, Math.min(end, t + tall - 12), id, arg);
     }
     private float tick(float y, String s, String sub, boolean on, int id, int arg, float top, float end) {
-        float t = y, below = wrap(s, 130, y + 38, 31, c[5], w - 220, false);
-        if (sub != null && !sub.isEmpty()) below += 34 * big;
-        float tall = Math.max(68, below - t + 2);
+        float t = y, room = w - 2 * M - 110, below = wrap(s, M + 78, y + 40, 30, c[5], room, false);
+        if (sub != null && !sub.isEmpty()) below += 33 * big;
+        float tall = Math.max(62, below - t + 1);
         if (seen(t, t + tall, top, end)) {
-            rect(70, t + 10, 110, t + 50, 9, on ? c[4] : c[3]); if (!on) rect(74, t + 14, 106, t + 46, 7, held(id, arg) ? c[2] : c[0]);
-            float q = wrap(s, 130, y + 38, 31, on ? c[6] : c[5], w - 220, true);
-            if (sub != null && !sub.isEmpty()) write(sub, 130, q, 27, c[6], 0, false, w - 220);
-            zone(40, Math.max(top, t), w - 40, Math.min(end, t + tall), id, arg);
+            if (held(id, arg)) rect(M + 8, t + 2, w - M - 8, t + tall - 2, 0, c[2]);
+            icon(ThorIcons.TICK, M + 44, t + 30, 36, on ? c[4] : edge, on ? SOLID : BARE, 0);
+            float q = wrap(s, M + 78, y + 40, 30, on && (id == STEP || id == BOSS) ? c[6] : c[5], room, true);
+            if (sub != null && !sub.isEmpty()) write(sub, M + 78, q - 3, 27, c[6], 0, false, room);
+            zone(M, Math.max(top, t), w - M, Math.min(end, t + tall), id, arg);
         }
         return t + tall;
     }
@@ -403,61 +566,64 @@ final class ThorPanel {
     boolean done(ThorStore.Quest q, int i) { int f = q.flags.get(i); return store.ticks.contains(ThorStore.key(q, i)) || f != 0 && flags != null && flags.contains(f); }
     boolean beaten(int flag) { return flags != null && flags.contains(flag) || store.ticks.contains("boss\t" + flag); }
 
+    private float steps(int i, float y, float top, float end) {
+        ThorStore.Quest q = store.quests.get(i);
+        y = wrap("Starts: " + q.start, M + 26, y + 24, 28, c[6], w - 2 * M - 52, !measuring);
+        if (!q.warning.isEmpty()) y = wrap("Careful: " + q.warning, M + 26, y + 2, 28, RED, w - 2 * M - 52, !measuring);
+        y -= 22;
+        for (int k = 0; k < q.steps.size(); k++) y = tick(y, q.steps.get(k), null, done(q, k), STEP, i << 8 | k, top, end);
+        return y + 24;
+    }
+    private float foes(int i, float y, float top, float end) {
+        ThorStore.Region r = store.regions.get(i); boolean hide = store.on("hidebosses", false);
+        for (int k = 0; k < r.bosses.size(); k++) {
+            ThorStore.Boss b = r.bosses.get(k); boolean on = beaten(b.flag);
+            y = tick(y, !on && hide ? "Not beaten yet" : b.name, !on && hide ? "" : b.place, on, BOSS, i << 8 | k, top, end);
+        }
+        return y + 24;
+    }
     private void quests(float end) {
-        float top = 200, y = top - scroll[QUESTS];
+        header(bosses ? "Bosses" : "Quests", "");
+        int all = 0, beat = 0, gr = 0;
+        for (ThorStore.Region r : store.regions) for (ThorStore.Boss b : r.bosses) { all++; if (beaten(b.flag)) beat++; }
+        if (flags != null) for (int f : store.graces) if (flags.contains(f)) gr++;
+        write("Bosses beaten " + beat + " / " + all, M + 8, TOP + 26, 28, c[6], 0, false, (w - 2 * M) / 2 - 20);
+        write(flags != null ? "Graces found " + gr + " / " + store.graces.length : "Automatic tracking is not on yet", w - M - 8, TOP + 26, 28, c[6], 2, false, (w - 2 * M) / 2 - 20);
+        float top = TOP + 42, y = top - scroll[QUESTS]; end -= 8;
         g.save(); g.clipRect(0, top, w, end);
-        if (!bosses) {
-            for (int i = 0; i < store.quests.size(); i++) {
-                ThorStore.Quest q = store.quests.get(i);
-                int n = 0; for (int k = 0; k < q.steps.size(); k++) if (done(q, k)) n++;
-                row(y, 92, q.name, n + " / " + q.steps.size(), QUEST, i, openQuest == i, n == q.steps.size(), top, end); y += 92;
-                if (openQuest != i) continue;
-                y = wrap("Starts: " + q.start, 66, y + 34, 30, c[6], w - 132, true);
-                if (!q.warning.isEmpty()) y = wrap("Careful: " + q.warning, 66, y + 2, 30, 0xFFF08A7C, w - 132, true);
-                y -= 18;
-                for (int k = 0; k < q.steps.size(); k++) y = tick(y, q.steps.get(k), null, done(q, k), STEP, i << 8 | k, top, end);
-                y += 20;
-            }
-        } else {
-            boolean hide = store.on("hidebosses", false);
-            for (int i = 0; i < store.regions.size(); i++) {
-                ThorStore.Region r = store.regions.get(i);
-                int n = 0; for (ThorStore.Boss b : r.bosses) if (beaten(b.flag)) n++;
-                row(y, 92, r.name, n + " / " + r.bosses.size(), REGION, i, openRegion == i, n == r.bosses.size(), top, end); y += 92;
-                if (openRegion != i) continue;
-                for (int k = 0; k < r.bosses.size(); k++) {
-                    ThorStore.Boss b = r.bosses.get(k); boolean on = beaten(b.flag);
-                    y = tick(y, !on && hide ? "Not beaten yet" : b.name, !on && hide ? "" : b.place, on, BOSS, i << 8 | k, top, end);
-                }
-                y += 20;
-            }
+        for (int i = 0; i < (bosses ? store.regions.size() : store.quests.size()); i++) {
+            boolean open = (bosses ? openRegion : openQuest) == i;
+            int n = 0, of; String name;
+            if (bosses) { ThorStore.Region r = store.regions.get(i); name = r.name; of = r.bosses.size(); for (ThorStore.Boss b : r.bosses) if (beaten(b.flag)) n++; }
+            else { ThorStore.Quest q = store.quests.get(i); name = q.name; of = q.steps.size(); for (int k = 0; k < of; k++) if (done(q, k)) n++; }
+            float next = y + 90;
+            if (open) { measuring = true; next = bosses ? foes(i, y + 80, top, end) : steps(i, y + 80, top, end); measuring = false; }
+            row(y, 90, next - y, name, n, of, bosses ? REGION : QUEST, i, open, top, end);
+            if (open) { if (bosses) foes(i, y + 80, top, end); else steps(i, y + 80, top, end); }
+            y = next;
         }
         g.restore();
-        reach = Math.max(0, y + scroll[QUESTS] - end + 20);
-        int n = 0, all = 0, gr = 0;
-        for (ThorStore.Region r : store.regions) for (ThorStore.Boss b : r.bosses) { all++; if (beaten(b.flag)) n++; }
-        if (flags != null) for (int f : store.graces) if (flags.contains(f)) gr++;
-        float half = (w - 94) / 2;
-        button(40, 20, 40 + half, 104, "Quests", null, SIDE, 0, !bosses); button(54 + half, 20, w - 40, 104, "Bosses", null, SIDE, 1, bosses);
-        write("Bosses " + n + " / " + all, 40, 164, 32, c[5], 0, false, 0);
-        write(flags != null ? "Graces " + gr + " / " + store.graces.length : "Automatic tracking is not on yet", w - 40, 164, 32, flags != null ? c[5] : c[6], 2, false, 0);
+        reach = Math.max(0, y + scroll[QUESTS] - end + 10);
+        zone(0, TOP, w, top, 0, 1);
+        pair("Quests", "Bosses", SIDE, bosses);
     }
 
-    private float head(String s, float y) { write(s, 40, y + 38, 32, c[4], 0, true, 0); return y + 56; }
+    private float head(String s, float y) { float x = M + 8 + write(s, M + 8, y + 38, 31, c[4], 0, true, w - 2 * M - 16); if (x < w - M - 60) rect(x + 22, y + 27, w - M, y + 28.5f, 0, c[3]); return y + 56; }
     private float choices(String[] s, int id, int on, float y, int cols) {
-        float gap = 12, wide = (w - 80 - gap * (cols - 1)) / cols;
-        for (int i = 0; i < s.length; i++) { float l = 40 + i % cols * (wide + gap), t = y + i / cols * 98; button(l, t, l + wide, t + 86, s[i], null, id, i, on == i); }
-        return y + (s.length + cols - 1) / cols * 98;
+        float gap = 12, wide = (w - 2 * M - gap * (cols - 1)) / cols;
+        for (int i = 0; i < s.length; i++) { float l = M + i % cols * (wide + gap), t = y + i / cols * 90; button(l, t, l + wide, t + 78, s[i], null, id, i, on == i, id == THEME ? COLORS[i][4] : c[5]); }
+        return y + (s.length + cols - 1) / cols * 90;
     }
     static final int[] CAPS = {0, 45, 40, 30, 20};
 
     private void settings(float end) {
-        float y = 116 - scroll[SETTINGS];
-        g.save(); g.clipRect(0, 116, w, end);
+        header("Settings", "");
+        float y = TOP - scroll[SETTINGS]; end -= 8;
+        g.save(); g.clipRect(0, TOP, w, end);
         if (speedPage) { speed(y, end); return; }
-        y = head("Graphics", y);
+        y = head("Graphics", y - 6);
         y = choices(new String[] {"Performance", "Balanced", "Original", "Max"}, GFX, graphics == 3 ? 0 : graphics == 2 ? 1 : graphics == 1 ? 2 : graphics == 0 ? 3 : -1, y, 4);
-        if (!graphicsInfo.isEmpty()) { write(graphicsInfo, 40, y + 26, 28, c[6], 0, false, w - 80); y += 40; }
+        if (!graphicsInfo.isEmpty()) { write(graphicsInfo, M + 8, y + 24, 28, c[6], 0, false, w - 2 * M - 16); y += 38; }
         y = head("Frame rate cap", y);
         int at = -1; for (int i = 0; i < CAPS.length; i++) if (CAPS[i] == cap) at = i;
         y = choices(new String[] {"60", "45", "40", "30", "20"}, FPS, at, y, 5);
@@ -466,111 +632,181 @@ final class ThorPanel {
         y = choices(THEMES, THEME, store.num("theme", 0), y, 3);
         y = head("Second screen", y);
         String[] s = {"Notes page", "Larger text", "Hide names of bosses you have not beaten", "Smaller status, bigger buttons", "Hide map areas I have not walked through"}; boolean[] or = {true, false, false, false, false};
-        for (int i = 0; i < s.length; i++) y = tick(y, s[i], null, store.on(TOGGLES[i], or[i]), TOGGLE, i, 0, end);
+        for (int i = 0; i < s.length; i++) y = tick(y, s[i], null, store.on(TOGGLES[i], or[i]), TOGGLE, i, TOP, end);
         y += 10;
-        button(40, y, w - 40, y + 86, "Pouch names on the wrong buttons? Tap to shuffle", null, ORDER, 0, false); y += 98;
-        button(40, y, w - 40, y + 86, "Clear dropped runes", null, CLEAR, 0, false); y += 98;
-        if (picture != null) { button(40, y, w - 40, y + 86, "Line up the map picture again", null, REFIT, 0, false); y += 98; }
+        button(M, y, w - M, y + 78, "Wrong pouch names? Tap to shuffle", null, ORDER, 0, false); y += 90;
+        button(M, y, w - M, y + 78, "Clear dropped runes", null, CLEAR, 0, false); y += 90;
+        if (picture != null) { button(M, y, w - M, y + 78, "Line up the map picture again", null, REFIT, 0, false); y += 90; }
         y = head("Game data", y);
-        y = wrap(check, 40, y + 30, 30, c[6], w - 80, true);
-        y = wrap("Your notes, pins and buttons are in " + store.dir, 40, y + 4, 27, c[6], w - 80, true);
+        y = wrap(check, M + 8, y + 28, 28, c[6], w - 2 * M - 16, true);
+        y = wrap("Your notes, pins and buttons are in " + store.dir, M + 8, y + 4, 28, c[6], w - 2 * M - 16, true);
         g.restore();
         reach = Math.max(0, y + scroll[SETTINGS] - end + 10);
-        pages();   // last: what scrolled under it, or under the tabs, cannot be touched there
-    }
-    private void pages() {
-        rect(0, 0, w, 114, 0, c[0]); zone(0, 0, w, 114, 0, 0);
-        float half = (w - 94) / 2;
-        button(40, 20, 40 + half, 104, "Settings", null, PAGE, 0, !speedPage); button(54 + half, 20, w - 40, 104, "Speed", null, PAGE, 1, speedPage);
+        pair("General", "Speed", PAGE, false);
     }
 
     private boolean testing() { return speed.running() || cool.running(); }
 
     /** What makes the game faster: the GPU driver, engine switches measured on this device, and what each graphics setting costs here */
     private void speed(float y, float end) {
-        boolean busy = testing();
-        y = head("Now: " + perf, y);
-        y = wrap(cool.running() ? cool.status : busy || !speed.status.isEmpty() ? speed.status : "Stand still somewhere busy, like Limgrave outdoors, then start a test. Nothing is kept unless it helps.", 40, y + 30, 30, busy ? c[5] : c[6], w - 80, true) + 4;
-        if (busy) { button(40, y, w - 40, y + 86, "Stop", null, TEST, 2, true); y += 104; }
+        boolean busy = testing(); float room = w - 2 * M - 16;
+        write("Now: " + perf, M + 8, y + 28, 30, c[5], 0, false, room); y += 40;
+        y = wrap(cool.running() ? cool.status : busy || !speed.status.isEmpty() ? speed.status : "Stand still somewhere busy, like Limgrave outdoors, then start a test. Nothing is kept unless it helps.", M + 8, y + 28, 28, busy ? c[5] : c[6], room, true) - 6;
+        if (busy) { button(M, y, w - M, y + 78, "Stop", null, TEST, 2, true); y += 92; }
         else {
-            float half = (w - 94) / 2;
-            button(40, y, 40 + half, y + 100, "Test speed options", "about 3 minutes", TEST, 0, false); button(54 + half, y, w - 40, y + 100, "Test graphics costs", "about 4 minutes", TEST, 1, false); y += 118;
+            float half = (w - 2 * M - 12) / 2;
+            button(M, y, M + half, y + 96, "Test speed options", "about 3 minutes", TEST, 0, false); button(M + half + 12, y, w - M, y + 96, "Test graphics costs", "about 4 minutes", TEST, 1, false); y += 110;
         }
         y = head("Run cooler", y);
-        y = wrap(heat, 40, y + 30, 30, c[5], w - 80, true) + 4;
+        y = wrap(heat, M + 8, y + 26, 29, c[5], room, true) - 6;
         for (int i = 0; i < cool.options.length; i++) {
             ThorCool.Option o = cool.options[i];
-            if (o.there()) y = tick(y, o.name, o.result.isEmpty() ? o.note : o.result, store.on("cool-" + o.key, false), COOL, i, 0, end);
+            if (o.there()) y = tick(y, o.name, o.result.isEmpty() ? o.note : o.result, store.on("cool-" + o.key, false), COOL, i, TOP, end);
         }
         if (!busy) {
-            if (!cool.status.isEmpty()) y = wrap(cool.status, 40, y + 30, 28, c[6], w - 80, true) + 4;
-            button(40, y, w - 40, y + 100, "Measure and keep what saves power", "about 5 minutes, unplugged", COOLTEST, 0, false); y += 118;
+            if (!cool.status.isEmpty()) y = wrap(cool.status, M + 8, y + 30, 28, c[6], room, true) - 4;
+            y += 6; button(M, y, w - M, y + 96, "Measure and keep what saves power", "about 5 minutes, unplugged", COOLTEST, 0, false); y += 110;
         }
         y = head("Speed options", y);
         for (int i = 0; i < speed.options.length; i++) {
             ThorSpeed.Option o = speed.options[i];
-            y = tick(y, o.name, o.result.isEmpty() ? o.note.isEmpty() ? "Not tested yet" : o.note : o.result, store.on("speed-" + o.key, false), OPTION, i, 0, end);
+            y = tick(y, o.name, o.result.isEmpty() ? o.note.isEmpty() ? "Not tested yet" : o.note : o.result, store.on("speed-" + o.key, false), OPTION, i, TOP, end);
         }
         if (speed.costed) {
             y = head("What each graphics setting costs here", y + 8);
             Integer[] order = new Integer[ThorSpeed.FIELDS];
             for (int i = 0; i < order.length; i++) { int k = i; while (k > 0 && speed.saved[order[k - 1]] < speed.saved[i]) { order[k] = order[k - 1]; k--; } order[k] = i; }
             for (Integer f : order) {
-                write(EldenGraphics.FIELDS[f], 40, y + 34, 31, c[5], 0, false, w - 320);
-                write(speed.saved[f] < 0.3 ? "about nothing" : String.format(Locale.US, "%.1f ms a frame", speed.saved[f]), w - 40, y + 34, 31, speed.saved[f] >= 0.5 ? c[4] : c[6], 2, false, 0); y += 50;
+                write(EldenGraphics.FIELDS[f], M + 8, y + 32, 30, c[5], 0, false, w - 2 * M - 300);
+                write(speed.saved[f] < 0.3 ? "about nothing" : String.format(Locale.US, "%.1f ms a frame", speed.saved[f]), w - M - 8, y + 32, 30, speed.saved[f] >= 0.5 ? c[4] : c[6], 2, false, 0); y += 48;
             }
-            if (!busy) { y += 8; button(40, y, w - 40, y + 86, "Lower the costliest ones", null, LIGHTER, 0, false); y += 98; }
+            if (!busy) { y += 8; button(M, y, w - M, y + 78, "Lower the costliest ones", null, LIGHTER, 0, false); y += 90; }
         }
         y = head("From the next start of the game", y + 8);
-        y = tick(y, "Asterwake's GPU driver", driverInfo, driverOn, DRIVER, 0, 0, end);
-        y = tick(y, "Put the game's main threads first", "Fewer long stutters in Asterwake's Thor tests", threadsOn, THREADS, 0, 0, end);
+        y = tick(y, "Asterwake's GPU driver", driverInfo, driverOn, DRIVER, 0, TOP, end);
+        y = tick(y, "Put the game's main threads first", "Fewer long stutters in Asterwake's Thor tests", threadsOn, THREADS, 0, TOP, end);
         g.restore();
         reach = Math.max(0, y + scroll[SETTINGS] - end + 20);
-        pages();
+        pair("General", "Speed", PAGE, true);
+    }
+
+    // ---- stats ----
+
+    private static final int WARM = 0xFFF0B27A;
+    private void figure(float l, float r, float t, float b, String label, String value, String unit, String sub, int color) {
+        card(l, t, r, b, edge, c[1], false);
+        write(label, l + 22, t + 38, 28, c[6], 0, false, r - l - 40);
+        float wide = write(value, l + 22, t + 112, 80, color, 0, true, r - l - 110);
+        write(unit, l + 32 + wide, t + 112, 34, color, 0, false, 0);
+        write(sub, l + 22, b - 22, 27, c[6], 0, false, r - l - 40);
+    }
+    /** Five minutes of one reading: lo to hi, a dashed line at mark */
+    private void graph(float l, float r, float t, float b, String label, float[] of, float lo, float hi, float mark, int color) {
+        card(l, t, r, b, edge, c[1], false);
+        write(label, l + 22, t + 38, 28, c[5], 0, false, (r - l) * 0.6f); write("5 minutes", r - 22, t + 38, 27, c[6], 2, false, (r - l) * 0.35f);
+        float x0 = l + 22, x1 = r - 72, y0 = t + 58, y1 = b - 22, my = y1 - (mark - lo) / (hi - lo) * (y1 - y0);
+        rect(x0, y0, x1, y0 + 1.5f, 0, c[3]); rect(x0, y1, x1, y1 + 1.5f, 0, c[3]);
+        for (float x = x0; x < x1 - 8; x += 18) rect(x, my, x + 9, my + 1.5f, 0, c[6]);
+        write(String.valueOf(Math.round(mark)), r - 18, my + 9, 25, c[6], 2, false, 0); if (y1 - my > 40) write(String.valueOf(Math.round(lo)), r - 18, y1 + 4, 25, c[6], 2, false, 0);
+        int step = 2, points = 0; float px = 0, py = 0; float[] lines = new float[ThorStats.KEEP / step * 4];
+        for (int i = 0; i < stats.n; i += step) {   // a point for two seconds, the worse one
+            float v = stats.ago(of, i); if (i + 1 < stats.n) v = of == stats.fps ? Math.min(v, stats.ago(of, i + 1)) : Math.max(v, stats.ago(of, i + 1));
+            if (v < 0) { px = 0; continue; }
+            float x = x1 - (x1 - x0) * i / (ThorStats.KEEP - 1), y = y1 - Math.max(0, Math.min(1, (v - lo) / (hi - lo))) * (y1 - y0);
+            if (px > 0) { lines[points++] = px; lines[points++] = py; lines[points++] = x; lines[points++] = y; }
+            px = x; py = y;
+        }
+        pen.setStyle(Paint.Style.STROKE); pen.setStrokeCap(Paint.Cap.ROUND); pen.setStrokeWidth(3.2f); pen.setColor(color);
+        if (points > 0) g.drawLines(lines, 0, points, pen);
+    }
+    private void stats(float end) {
+        ThorStats s = stats; ThorStats.Now n = s.now;
+        header("Diagnostics", session.isEmpty() ? "" : "Playing " + session);
+        float gap = 12, all = w - 2 * M, third = (all - 2 * gap) / 3, half = (all - gap) / 2, y = TOP, tall = 186;
+        int low = s.low(), goal = cap > 0 ? cap : 60;
+        figure(M, M + third, y, y + tall, "Frame rate", s.rate < 0 ? "--" : String.valueOf(Math.round(s.rate)), "fps", low < 0 ? "Waiting for the game" : "Lowest in a minute " + low, c[4]);
+        figure(M + third + gap, M + 2 * third + gap, y, y + tall, "GPU time", s.gpu > 0 ? String.valueOf(Math.round(s.gpu)) : "--", "ms", 1000 / goal + " or less keeps " + goal + " fps", s.gpu * goal > 1000 ? RED : c[5]);
+        boolean chip = n.chip > 0;
+        figure(M + 2 * third + 2 * gap, w - M, y, y + tall, chip ? "Chip" : "Battery", chip ? String.valueOf(n.chip) : n.battery > 0 ? String.valueOf(n.battery) : "--", "\u00B0C", chip ? "Peak " + s.peak + ", average " + s.average() : "Chip heat is not shared", chip && n.chip >= 85 ? RED : WARM);
+        y += tall + gap;
+        float deep = Math.max(150, Math.min(230, (end - y) * 0.36f));
+        graph(M, M + half, y, y + deep, "Frame rate", s.fps, 0, goal * 1.12f, goal, c[4]);
+        graph(M + half + gap, w - M, y, y + deep, "Chip temperature", s.heat, 40, 95, 80, WARM);
+        y += deep + gap;
+        float b = end - 14, x = M + half + gap;
+        card(M, y, M + half, b, edge, c[1], false); card(x, y, w - M, b, edge, c[1], false);
+        boolean free = cool.options[1].there() && store.on("cool-core", false); int mask = free ? Integer.parseInt(cool.options[1].on) : -1;
+        write("CPU core speeds", M + 22, y + 38, 28, c[5], 0, false, half * 0.52f);
+        if (n.cores == null || n.cores.length == 0) write("This device does not share them", M + 22, y + 84, 27, c[6], 0, false, half - 44);
+        else {
+            if (free) write("Blue is kept free", M + half - 22, y + 38, 27, CERULEAN, 2, false, half * 0.42f);
+            float one = (half - 44 - 10 * (n.cores.length - 1)) / n.cores.length, t0 = y + 58, t1 = b - 50;
+            for (int i = 0; i < n.cores.length; i++) {
+                float l = M + 22 + i * (one + 10), k = Math.max(0.02f, Math.min(1, n.cores[i]));
+                card(l, t0, l + one, t1, c[3], mix(c[0], 0xFF000000, 0.6f), false);
+                rect(l + 2, t1 - 2 - (t1 - t0 - 4) * k, l + one - 2, t1 - 2, 0, (mask >> i & 1) == 0 ? CERULEAN : c[4]);
+                write(String.valueOf(i + 1), l + one / 2, b - 18, 25, c[6], 1, false, 0);
+            }
+        }
+        List<String> f = new ArrayList<>();
+        f.add("Power"); f.add(n.plugged ? "Charging" : s.watts > 0 ? String.format(Locale.US, "%.1f W", s.watts) : "--");
+        f.add("Battery"); f.add(n.level < 0 ? "--" : n.level + "%" + (n.battery > 0 ? ", " + n.battery + "\u00B0C" : ""));
+        String left = s.left(); if (!left.isEmpty() && !n.plugged) { f.add("Time left"); f.add(left); }
+        if (n.all > 0) { f.add("Memory in use"); f.add(ThorStats.gb(n.used) + " of " + ThorStats.gb(n.all) + " GB"); }
+        if (n.busy >= 0) { f.add("CPU use"); f.add(String.format(Locale.US, "%.1f cores", n.busy)); }
+        if (n.gpuMhz > 0) { f.add("GPU speed"); f.add(n.gpuMhz + " MHz"); }
+        f.add("Frame rate cap"); f.add(cap > 0 ? String.valueOf(cap) : "60");
+        int on = 0, there = 0; for (ThorCool.Option o : cool.options) if (o.there()) { there++; if (store.on("cool-" + o.key, false)) on++; }
+        f.add("Cooler running"); f.add(on + " of " + there + " on");
+        float line = Math.min(54, (b - y - 20) / (f.size() / 2)), size = Math.min(29, line * 0.74f), at = y + (b - y - line * (f.size() / 2)) / 2;
+        for (int i = 0; i < f.size(); i += 2, at += line) { write(f.get(i), x + 22, at + line / 2 + size * 0.36f, size, c[6], 0, false, half * 0.5f); write(f.get(i + 1), w - M - 22, at + line / 2 + size * 0.36f, size, c[5], 2, false, half * 0.48f); }
     }
 
     private void notes(float end) {
-        float y = 110 - scroll[NOTES];
-        g.save(); g.clipRect(0, 100, w, end);
-        if (store.notes.isEmpty()) write("Locked doors, NPCs, places to come back to", w / 2, end / 2, 34, c[6], 1, false, w - 80);
+        header("Notes", "");
+        float y = TOP - scroll[NOTES]; end -= 8;
+        g.save(); g.clipRect(0, TOP, w, end);
+        if (store.notes.isEmpty()) { icon(ThorIcons.NOTES, w / 2, (TOP + end) / 2 - 50, 90, edge, BARE, 0); write("Locked doors, NPCs, places to come back to", w / 2, (TOP + end) / 2 + 40, 32, c[6], 1, false, w - 2 * M); }
         for (int i = 0; i < store.notes.size(); i++) {
-            float below = wrap(store.notes.get(i), 66, y + 50, 33, c[5], w - 290, false), tall = Math.max(92, below - y);
-            if (seen(y, y + tall, 100, end)) {
-                rect(40, y, w - 40, y + tall - 10, 16, held(NOTE, i) ? c[2] : c[1]);
-                wrap(store.notes.get(i), 66, y + 50, 33, c[5], w - 290, true);
-                write("Delete", w - 66, y + 50, 29, held(NOTEDEL, i) ? c[4] : c[6], 2, false, 0);
-                zone(40, Math.max(100, y), w - 190, Math.min(end, y + tall - 10), NOTE, i); zone(w - 190, Math.max(100, y), w - 40, Math.min(end, y + tall - 10), NOTEDEL, i);
+            float room = w - 2 * M - 180, below = wrap(store.notes.get(i), M + 26, y + 48, 31, c[5], room, false), tall = Math.max(88, below - y);
+            if (seen(y, y + tall, TOP, end)) {
+                card(M, y, w - M, y + tall - 12, edge, held(NOTE, i) ? c[2] : c[1], false);
+                wrap(store.notes.get(i), M + 26, y + 48, 31, c[5], room, true);
+                write("Delete", w - M - 26, y + 48, 28, held(NOTEDEL, i) ? c[4] : c[6], 2, false, 0);
+                zone(M, Math.max(TOP, y), w - M - 140, Math.min(end, y + tall - 12), NOTE, i); zone(w - M - 140, Math.max(TOP, y), w - M, Math.min(end, y + tall - 12), NOTEDEL, i);
             }
             y += tall;
         }
         g.restore();
         reach = Math.max(0, y + scroll[NOTES] - end + 20);
-        write("Notes", 40, 68, 40, c[5], 0, true, 0);
-        button(w - 260, 14, w - 40, 92, "+ New", null, NOTENEW, 0, false);
+        zone(0, 0, w, TOP, 0, 0);
+        button(w - M - 200, 30, w - M, 92, "New note", null, NOTENEW, 0, false);
     }
 
     // ---- keyboard ----
 
     private static final String[] KEYS = {"1234567890", "qwertyuiop", "asdfghjkl'", "zxcvbnm,.?"};
     private void keyboard() {
-        write(typing == 1 ? "Button name" : "Note", 40, 60, 34, c[6], 0, true, 0);
-        rect(40, 84, w - 40, h - 640, 18, c[3]); rect(43, 87, w - 43, h - 643, 15, c[1]);
+        header(typing == 1 ? "Button name" : "Note", ""); keys = true;
+        float in = 38, box0 = 106, box1 = h - 650, room = w - 2 * in - 60;
+        card(in, box0, w - in, box1, c[4], c[1], false);
         String s = typed + "|";
-        g.save(); g.clipRect(43, 87, w - 43, h - 643);
-        float need = wrap(s, 66, 140, 38, c[5], w - 140, false), over = Math.max(0, need - (h - 660));
-        wrap(s, 66, 140 - over, 38, c[5], w - 140, true);
+        g.save(); g.clipRect(in + 3, box0 + 3, w - in - 3, box1 - 3);
+        float need = wrap(s, in + 26, box0 + 54, 36, c[5], room, false), over = Math.max(0, need - (box1 - 10));
+        wrap(s, in + 26, box0 + 54 - over, 36, c[5], room, true);
         g.restore();
-        float gap = 8, one = (w - 40 - 9 * gap) / 10, y = h - 620, tall = 108;
+        float gap = 8, one = (w - 2 * in - 9 * gap) / 10, y = h - 628, tall = 109;
         for (String k : KEYS) {
-            for (int i = 0; i < k.length(); i++) { char ch = k.charAt(i); if (caps) ch = Character.toUpperCase(ch); float l = 20 + i * (one + gap); button(l, y, l + one, y + tall, String.valueOf(ch), null, KEY, ch, false); }
+            for (int i = 0; i < k.length(); i++) { char ch = k.charAt(i); if (caps) ch = Character.toUpperCase(ch); float l = in + i * (one + gap); button(l, y, l + one, y + tall, String.valueOf(ch), null, KEY, ch, false); }
             y += tall + gap;
         }
-        float q = (w - 40 - 4 * gap) / 10;
-        button(20, y, 20 + 1.6f * q, y + tall, caps ? "abc" : "ABC", null, KEY, 1, false);
-        button(20 + 1.6f * q + gap, y, 20 + 5 * q + gap, y + tall, "Space", null, KEY, ' ', false);
-        button(20 + 5 * q + 2 * gap, y, 20 + 6.6f * q + 2 * gap, y + tall, "Back", null, KEY, 8, false);
-        button(20 + 6.6f * q + 3 * gap, y, 20 + 8.2f * q + 3 * gap, y + tall, "Cancel", null, KEY, 27, false);
-        button(20 + 8.2f * q + 4 * gap, y, w - 20, y + tall, "Done", null, KEY, 10, true);
+        float q = (w - 2 * in - 4 * gap) / 10;
+        button(in, y, in + 1.6f * q, y + tall, caps ? "abc" : "ABC", null, KEY, 1, false);
+        button(in + 1.6f * q + gap, y, in + 5 * q + gap, y + tall, "Space", null, KEY, ' ', false);
+        button(in + 5 * q + 2 * gap, y, in + 6.6f * q + 2 * gap, y + tall, "Back", null, KEY, 8, false);
+        button(in + 6.6f * q + 3 * gap, y, in + 8.2f * q + 3 * gap, y + tall, "Cancel", null, KEY, 27, false);
+        button(in + 8.2f * q + 4 * gap, y, w - in, y + tall, "Done", null, KEY, 10, true);
+        keys = false;
     }
     private void key(int k) {
         if (k == 1) caps = !caps;
@@ -633,7 +869,7 @@ final class ThorPanel {
             case TAB: tab = a; editing = false; edited = -1; chosen = null; fitStep = 0; break;
             case OFF: dim = true; break;
             case EDIT: if (edited >= 0) edited = -1; else editing = !editing; break;
-            case SLOT: edited = a; break;
+            case SLOTS: edited = a; break;
             case ADD: store.buttons.add(new ThorStore.Button("", 0)); edited = store.buttons.size() - 1; store.touch(); break;
             case PICK: store.buttons.get(edited).act = a; store.touch(); break;
             case RENAME: type(1, edited, store.buttons.get(edited).name); break;
@@ -674,7 +910,7 @@ final class ThorPanel {
             case NOTE: type(2, a, store.notes.get(a)); break;
             case NOTEDEL: store.notes.remove(a); store.touch(); break;
             case FITOFF: here(a == 1); break;
-            case 0: if (tab == MAP && fitStep == 0) choose(x, y); break;
+            case 0: if (a == 0 && tab == MAP && fitStep == 0) choose(x, y); break;
             default: break;
         }
     }
@@ -687,7 +923,7 @@ final class ThorPanel {
     }
     private void choose(float x, float y) {
         chosen = null; double near = 48;
-        for (ThorStore.Pin p : store.area(mapArea).pins) { double d = Math.hypot(sx(p.x) - x, sy(p.z, h - 104) - y); if (d < near) { near = d; chosen = p; } }
+        for (ThorStore.Pin p : store.area(mapArea).pins) { double d = Math.hypot(sx(p.x) - x, sy(p.z, low() - 10) - y); if (d < near) { near = d; chosen = p; } }
     }
     private void here(boolean yes) {
         if (!yes) { fitStep = 0; return; }
