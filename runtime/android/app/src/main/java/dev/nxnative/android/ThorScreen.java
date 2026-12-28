@@ -46,7 +46,7 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
     private long begun; private boolean refused; private volatile boolean open;
     private File logs;
 
-    static void install(Application app) { ThorDriver.early(app); app.registerActivityLifecycleCallbacks(new ThorScreen()); }
+    static void install(Application app) { ThorSetup.first(app); ThorDriver.early(app); app.registerActivityLifecycleCallbacks(new ThorScreen()); }
 
     private static boolean ours(Activity a) { return a instanceof GameActivity && ThorData.TITLE.equals(a.getIntent().getStringExtra("title_id")); }
 
@@ -92,6 +92,8 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
         cool.options[1].on = calm();
         if (store.on("cool", false)) { store.put("cool", 0); store.put("cool-gpu", 1); }   // test6 had this one alone
         for (ThorCool.Option o : cool.options) o.result = store.get("result-cool-" + o.key, "");
+        boolean cooled = false; for (ThorCool.Option o : cool.options) cooled |= store.on("cool-" + o.key, false);
+        panel.ask = !cooled && !store.on("cool-asked", false);
         ctl = new File(a.getExternalFilesDir(null), "ctl.txt");   // GameActivity's DM_CTL
         driverState();
         logs = LogProvider.dir(a);
@@ -398,6 +400,7 @@ String[] q = at.split(","); if (q.length == 3) try { gear.pick = Integer.parseIn
     };
     @Override public void coolSend(String line) { send(line); }
     @Override public void cool(int i) { ThorCool.Option o = cool.options[i]; set(o, !store.on("cool-" + o.key, false)); }
+    @Override public void coolFirst(int answer) { store.put("cool-asked", 1); for (ThorCool.Option o : cool.options) if (ThorCool.chosen(o, answer)) set(o, true); }
     private void set(ThorCool.Option c, boolean on) {
         store.put("cool-" + c.key, on ? 1 : 0); send(c.line(on));
         if (on && c.key.equals("gpu") && store.on("speed-clock", false)) { store.put("speed-clock", 0); for (ThorSpeed.Option o : speed.options) if (o.key.equals("clock")) send(o.send(false)); }   // the opposite wish
