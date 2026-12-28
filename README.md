@@ -1,5 +1,15 @@
 <p align="center"><img src="images/elden-native.svg" alt="Elden Native gold sword icon" width="128"></p>
 
+# Elden Native: dual-screen mod for the AYN Thor
+
+> **This is an unofficial fork of [Elden Native by 0xm3trix](https://github.com/0xm3trix/elden-native).** It adds a second screen for dual-screen handhelds. Problems with the bottom screen belong here, not with the original project.
+>
+> **[Download the mod](../../releases)** · **[What it does and how to install it](THOR.md)**
+
+Everything below is the original project's own README. Its download links lead to the original app, without the second screen.
+
+---
+
 # Elden Native
 
 **[Download Elden Native for Android](https://github.com/0xm3trix/elden-native/releases/latest/download/Elden-Native.apk)** · [Release notes and checksum](https://github.com/0xm3trix/elden-native/releases/latest)
@@ -95,7 +105,7 @@ Versions **1.00** and **1.17** use separate saves. A PS4 save backup ZIP include
 - [Daedalus](https://github.com/erickmendes22/Elden-Ring-Daedalus-Android) — PlayStation 4 runtime.
 - [MaliBridge](https://github.com/ASEbrahim/MaliBridge) — Experimental Mali GPU compatibility.
 
-- Second screen (this fork): boss names, places and flags from [EROverlay](https://github.com/soarqin/EROverlay) (MIT, Soar Qin); structure notes from [Eldenmuni](https://github.com/Balemuni/Eldenmuni) (MIT, Balemuni); grace flags and item names checked against [The Grand Archives' table](https://github.com/The-Grand-Archives/Elden-Ring-CT-TGA). Fonts: [Cinzel](https://github.com/NDISCOVER/Cinzel) and [EB Garamond](https://github.com/octaviopardo/EBGaramond12) (SIL Open Font License 1.1).
+- Second screen (this fork): boss names, places and flags from [EROverlay](https://github.com/soarqin/EROverlay) (MIT, Soar Qin); structure notes from [Eldenmuni](https://github.com/Balemuni/Eldenmuni) (MIT, Balemuni) and the [eldenring crate](https://github.com/vswarte/fromsoftware-rs) (MIT or Apache-2.0); item, weapon and spell tables from [ERDB](https://github.com/EldenRingDatabase/erdb) (MIT); grace flags and item names checked against [The Grand Archives' table](https://github.com/The-Grand-Archives/Elden-Ring-CT-TGA). Fonts: [Cinzel](https://github.com/NDISCOVER/Cinzel) and [EB Garamond](https://github.com/octaviopardo/EBGaramond12) (SIL Open Font License 1.1).
 
 - `assets/thor/turnip-asterwake.zip` (this fork): the Universal v3 Turnip driver from [Asterwake](https://github.com/Link-248/asterwake) 1.3.4, unchanged. Mesa (MIT) with patches by StevenMXZ and others (GPL-3.0); source, build script and [credits](https://github.com/Link-248/asterwake/tree/main/android/tools/thor-turnip/universal) are in that repository.
 

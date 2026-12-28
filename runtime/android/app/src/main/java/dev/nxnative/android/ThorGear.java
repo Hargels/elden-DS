@@ -189,7 +189,7 @@ class ThorGear {
             return n;
         } catch (IOException | RuntimeException e) { problem = " " + e; return null; }
     }
-    /** A few words of it for the settings page, to be photographed */
+    /** A few words of it for the settings page, to be photographed when something is not found */
     String[] brief(int[] slots, int list) {
         String[] o = new String[7]; java.util.Arrays.fill(o, "");
         try {
