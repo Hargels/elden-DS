@@ -39,7 +39,7 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
     private static final int TICK = 200;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final long born = System.currentTimeMillis() - 5000;   // the process's start: the installer runs in NxApp.onCreate
-    private final ThorData data = new ThorData("/proc/self/mem", this);
+    private final ThorData data = new ThorData(memory, this);
     private ThorStore store; private ThorPanel panel;
     private Handler work; private HandlerThread thread;
     private Activity game; private Presentation window; private View view; private DisplayManager displays;
@@ -173,7 +173,8 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
     private HashSet<Integer> flags; private int[] slots; private HashMap<Integer, Integer> counts;
     private ThorData.Status status; private ThorData.Place place; private float lastX, lastZ, heading; private boolean moved;
     private int ticks, headArea;
-    private ThorGear gear, picker; private ThorGear.Now inHand; private volatile int list = -1; private boolean gearSaid;
+    private static String memory = "/proc/self/mem"; private String gearWas = null;
+    private ThorGear gear, picker; private ThorGear.Now inHand; private volatile int list = -1;
 
     private final Runnable saver = new Runnable() { @Override public void run() { try { store.save(); } catch (IOException e) { note("second screen: not saved: " + e); } } };
 
@@ -219,11 +220,15 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
             if (c != null && !c.equals(counts)) { counts = c; changed = true; }
         }
         if (s != null && slots != null) {   // what is in hand changes with every press of an arrow: each time
-            if (gear == null) gear = new ThorGear("/proc/self/mem");
+            if (gear == null) gear = new ThorGear(memory);
             gear.base = data.base; list = data.listAt();
             ThorGear.Now n = gear.now(slots, list);
             if (n != null && !n.equals(inHand)) { inHand = n; changed = true; }
-            if (!gearSaid && t > 60) { gearSaid = true; note("second screen: in hand: " + gear.where()); panel.gearState = gear.problem.isEmpty() ? "Quick slots on" : "Quick slots, not found:" + (gear.problem.charAt(0) == ' ' ? "" : " ") + gear.problem; }
+            if (!gear.problem.equals(gearWas) && t > 25) {
+                gearWas = gear.problem; note("second screen: in hand: " + gear.where());
+                panel.gearState = gearWas.isEmpty() ? "Quick slots on" : "Quick slots, not found:" + gearWas; changed = true;
+                if (!gearWas.isEmpty()) try (java.io.FileWriter w = new java.io.FileWriter(new File(store.dir, "slots-report.txt"))) { w.write(gear.report(slots, list)); } catch (IOException e) { note("second screen: " + e); }
+            }
         }
         if (s != null && t % 10 == 4) {
             HashSet<Integer> f = data.flags(wanted, now);
@@ -584,9 +589,9 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
                 catch (LinkageError e) { note("second screen: map art: " + e); art.problem = "The map reader could not start"; }
                 state = art.ready() ? 1 : 2; ui.post(draw);
                 ThorHudArt h = new ThorHudArt(ThorScreen.this);   // after the map: the first time takes a while
-                HashSet<Integer> want = new HashSet<>(store.icons.values()); for (ThorStore.Weapon x : store.weapons.values()) want.add(x.icon); h.want = new int[want.size()]; int n = 0; for (int i : want) h.want[n++] = i;
                 ui.post(new Bars(h));   // its state is on the settings page
-                h.open(from, new File(cache, "thor-bars.bin"), new File(store.dir, "art/list.txt"));
+                for (String old : new String[] {"thor-bars.bin", "thor-bars.bin.items", "thor-bars.bin.new", "thor-bars.bin.items.new"}) new File(cache, old).delete();
+                h.open(from, new File(store.dir, "art/game-art.pack"), new File(store.dir, "art/list.txt"));   // in the user's folder: it stays through new versions, and a new install
                 ui.post(new Bars(h));
                 return;
             }
@@ -640,7 +645,7 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
     private long used; private int heldKey, turnBox, turnTo, turns;
     private static int hand(int box) { return box == ThorGear.LEFT ? KeyEvent.KEYCODE_BUTTON_L1 : KeyEvent.KEYCODE_BUTTON_R1; }
     private boolean choose(int box, int place) {
-        if (picker == null) picker = new ThorGear("/proc/self/mem");
+        if (picker == null) picker = new ThorGear(memory);
         picker.base = data.base;
         if (picker.choose(box, place, panel.slots, list)) return true;
         note("second screen: not chosen: " + picker.where()); return false;

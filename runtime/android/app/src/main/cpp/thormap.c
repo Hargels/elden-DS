@@ -42,3 +42,12 @@ JNIEXPORT jlong JNICALL Java_dev_nxnative_android_ThorHudArt_unpack(JNIEnv *env,
 JNIEXPORT void JNICALL Java_dev_nxnative_android_ThorHudArt_copy(JNIEnv *env, jclass cls, jlong at, jbyteArray to) {
     (void)cls; (*env)->SetByteArrayRegion(env, to, 0, (*env)->GetArrayLength(env, to), (const jbyte *)at);
 }
+
+// One word of the game's written by the system call for it: a place that is gone gives an error, not a crash
+typedef long (*writev_fn)(int, const void *, unsigned long, const void *, unsigned long, unsigned long);
+typedef int (*getpid_fn)(void);
+JNIEXPORT jint JNICALL Java_dev_nxnative_android_ThorGear_poke(JNIEnv *env, jclass cls, jlong at, jint value) {
+    writev_fn put = (writev_fn)libc("process_vm_writev"); getpid_fn me = (getpid_fn)libc("getpid"); (void)env; (void)cls;
+    struct { void *p; unsigned long n; } from = { &value, 4 }, to = { (void *)at, 4 };
+    return put && me ? (jint)put(me(), &from, 1, &to, 1, 0) : -2;
+}

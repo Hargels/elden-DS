@@ -445,7 +445,8 @@ final class ThorPanel {
         for (int box = 0; box < 4; box++) if (box != slideBox) row(box, x, mid);
         if (slideBox >= 0) row(slideBox, x, mid);   // over the others
         int box = slideBox >= 0 ? slideBox : ThorGear.ITEM; String s = "";
-        if (gear == null) s = status == null ? "" : "Reading your equipment\u2026";
+        if (gear == null) s = status == null ? "" : gearState.isEmpty() ? "Reading your equipment\u2026" : gearState;
+        else if (box == ThorGear.ITEM && gear.at[box] < 0 && gearState.contains("items")) s = "A tap uses what the top screen shows";
         else { int[] f = gear.at[box] < 0 ? new int[0] : gear.full(box); int id = f.length == 0 ? 0 : box == slideBox ? gear.of(box)[f[turn(at(f, box) + Math.round(slide), f.length)]] : gear.id(box); if (id > 0) s = label(box, id); }
         write(s, w / 2, end - 10, 34, c[5], 1, false, w - 2 * M - 40);
     }
