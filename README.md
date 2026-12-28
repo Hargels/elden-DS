@@ -10,6 +10,13 @@ Made for and tried on one AYN Thor Max. Other Thor models and other dual-screen 
 
 **No game files are included.** You need your own copy of Elden Ring Tarnished Edition 1.0.1 for Switch 2 (`.nup`). Please do not ask for one here. The PlayStation 4 edition is not supported by the second screen.
 
+<p align="center"><img src="images/home.webp" alt="Elden Ring on the top screen of an AYN Thor, with health bars, runes and quick slots on the bottom screen" width="70%"></p>
+
+<p align="center">
+<img src="images/map.webp" alt="The bottom screen showing the live map around Stormveil Castle" width="48%">
+<img src="images/stats.webp" alt="The bottom screen showing frame rate, chip temperature, power and battery" width="48%">
+</p>
+
 ## What it does
 
 - **Quick slots:** your spell, weapons and items as the game shows them. Tap to use, slide to pick, hold a weapon or spell to block or charge.
