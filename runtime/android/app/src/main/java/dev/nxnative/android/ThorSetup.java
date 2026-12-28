@@ -11,8 +11,8 @@ import android.content.pm.PackageManager;
 import android.os.Bundle;
 
 /**
- * The setup that held 30 fps on an AYN Thor Max. A new install starts with it; who updates is asked once, in the launcher, before the game reads any of it. From then on these are
- * the player's own settings, changed where they always are.
+ * The setup that held 30 fps on an AYN Thor Max. Offered once in the launcher, before the game reads any of it: to every new install, whatever its version, and to
+ * who updates to 0.30.2 only. From then on these are the player's own settings, changed where they always are.
  */
 final class ThorSetup implements Application.ActivityLifecycleCallbacks {
     /** Everything lowest but shadows and lighting, one step up (EldenGraphics.FIELDS' order; C: custom) */
@@ -21,20 +21,13 @@ final class ThorSetup implements Application.ActivityLifecycleCallbacks {
     private static final String DONE = "thor_tested";
     private AlertDialog open; private Activity over; private boolean later;
 
-    static void install(Application a) {
-        try { if (fresh(a)) first(a); } catch (RuntimeException e) { android.util.Log.w("ThorSetup", e); }
-        a.registerActivityLifecycleCallbacks(new ThorSetup());
-    }
-    /** Installed and never updated */
-    private static boolean fresh(Context c) {
-        try { PackageInfo p = c.getPackageManager().getPackageInfo(c.getPackageName(), 0); return p.firstInstallTime == p.lastUpdateTime; } catch (PackageManager.NameNotFoundException e) { return false; }
-    }
-    static boolean due(Context c) { return Prefs.of(c).getInt(DONE, 0) == 0; }
-    /** A new install: the tested setup, unless something was picked already */
-    static void first(Context c) {
-        SharedPreferences s = Prefs.of(c); String at = "@" + ThorData.TITLE;
-        if (due(c)) answer(c, !s.contains("er_graphics" + at) && !s.contains("er_output" + at) && !s.contains("er_scene" + at));
-    }
+    /** The one version (its code) whose updates ask too. Not to be raised with the next ones */
+    static final int UPDATES = 14;
+
+    static void install(Application a) { a.registerActivityLifecycleCallbacks(new ThorSetup()); }
+    static boolean asks(boolean answered, boolean fresh, int version) { return !answered && (fresh || version == UPDATES); }
+    static boolean answered(Context c) { return Prefs.of(c).getInt(DONE, 0) != 0; }
+
     static void answer(Context c, boolean tested) {
         String at = "@" + ThorData.TITLE;
         SharedPreferences.Editor e = Prefs.of(c).edit(); e.putInt(DONE, 1);
@@ -45,17 +38,20 @@ final class ThorSetup implements Application.ActivityLifecycleCallbacks {
     @Override public void onActivityResumed(final Activity a) {
         if (!(a instanceof MainActivity) || later || open != null) return;
         try {
-            if (!due(a)) return;
+            if (answered(a)) return;
+            PackageInfo p = a.getPackageManager().getPackageInfo(a.getPackageName(), 0);
+            boolean fresh = p.firstInstallTime == p.lastUpdateTime;   // installed and never updated
+            if (!asks(false, fresh, p.versionCode)) { later = true; return; }
             AlertDialog.Builder b = new PadFocus.Builder(a);
             b.setTitle("Use the tested settings?");
-            b.setMessage("These held a steady 30 fps on an AYN Thor Max:\n\n\u2022 720p, with 3D resolution at 87.5%\n\u2022 Shadows and lighting at 1, all other graphics at 0\n\u2022 30 fps cap\n\nThis replaces your graphics, resolution and frame rate settings for Elden Ring. You can change them again any time. Your saves are not touched.");
+            b.setMessage("These held a steady 30 fps on an AYN Thor Max:\n\n\u2022 720p, with 3D resolution at 87.5%\n\u2022 Shadows and lighting at 1, all other graphics at 0\n\u2022 30 fps cap\n\n" + (fresh ? "You can change them any time in the game's settings." : "This replaces your graphics, resolution and frame rate settings for Elden Ring. You can change them again any time. Your saves are not touched."));
             b.setPositiveButton("Use tested settings", new Answer(a, true));
-            b.setNegativeButton("Keep mine", new Answer(a, false));
+            b.setNegativeButton(fresh ? "Use the defaults" : "Keep mine", new Answer(a, false));
             b.setCancelable(false);
             open = b.show(); over = a;
             open.setOnDismissListener(new DialogInterface.OnDismissListener() { @Override public void onDismiss(DialogInterface d) { open = null; over = null; } });
             open.setOnCancelListener(new DialogInterface.OnCancelListener() { @Override public void onCancel(DialogInterface d) { later = true; } });   // the pad's B: asked again the next time the app starts
-        } catch (RuntimeException e) { later = true; android.util.Log.w("ThorSetup", e); }
+        } catch (RuntimeException | PackageManager.NameNotFoundException e) { later = true; android.util.Log.w("ThorSetup", e); }
     }
     private static final class Answer implements DialogInterface.OnClickListener {
         private final Activity a; private final boolean tested;
