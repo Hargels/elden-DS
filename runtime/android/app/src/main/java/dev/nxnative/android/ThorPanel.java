@@ -23,6 +23,9 @@ final class ThorPanel {
     /** The game's own map (ThorScreen reads its tiles in the background) */
     interface Art { boolean ready(); Bitmap tile(int key, boolean all); String state(); }
     Art art;
+    /** The game's own bars and rune pictures, once read; null: the plain ones */
+    ThorHudArt hud;
+    private boolean real() { return hud != null && hud.ready && store.on("gamebars", true); }
     interface Host { void act(int action); void graphics(int preset); void fps(int cap); void frameGen(boolean on); void redraw(); void pickImage();
         void test(boolean costs); void option(int i); void driver(boolean asterwake); void threads(boolean on); void lighter(); void cool(int i); void coolTest(); }
     ThorSpeed speed; ThorCool cool; String heat = ""; boolean driverOn, driverNow, threadsOn; String driverInfo = "";
@@ -222,7 +225,7 @@ final class ThorPanel {
     private static final int TAB = 1, OFF = 2, ACT = 3, EDIT = 4, SLOTS = 5, ADD = 6, PICK = 7, RENAME = 8, LEFT = 9, RIGHT = 10, DELETE = 11, DONE = 12, ZOOM = 13, FOLLOW = 14, PIN = 15,
             PICTURE = 16, UNPIN = 17, SIDE = 18, QUEST = 19, STEP = 20, REGION = 21, BOSS = 22, GFX = 23, FPS = 24, GEN = 25, THEME = 26, TOGGLE = 27, NOTE = 28, NOTENEW = 29, NOTEDEL = 30,
             KEY = 31, MAPAREA = 32, ORDER = 33, FITOFF = 34, REFIT = 35, CLEAR = 36, PAGE = 37, TEST = 38, OPTION = 39, DRIVER = 40, THREADS = 41, LIGHTER = 42, COOL = 43, COOLTEST = 44;
-    private static final String[] TOGGLES = {"notes", "large", "hidebosses", "slim", "hidemap"};
+    private static final String[] TOGGLES = {"notes", "large", "hidebosses", "slim", "hidemap", "gamebars"};
 
     void draw(Canvas canvas, long now) {
         synchronized (store) {
@@ -277,10 +280,58 @@ final class ThorPanel {
     private void bar(String name, int now, int max, int color, float y, float tall, float right) {
         float x = M + 62, end = right - 172;
         write(name, M + 4, y + tall / 2 + 10, 27, c[6], 0, true, 0);
-        card(x, y, end, y + tall, edge, mix(c[0], 0xFF000000, 0.6f), false);
         float at = max > 0 ? Math.max(0, Math.min(1f, now / (float) max)) : 0;
+        if (real()) { write(now + " / " + max, right, y + tall / 2 + 10, 28, c[5], 2, false, 162); own(x, y, end, tall, at, color); return; }
+        card(x, y, end, y + tall, edge, mix(c[0], 0xFF000000, 0.6f), false);
         if (at > 0) rect(x + 5, y + 5, x + 5 + (end - x - 10) * at, y + tall - 5, 0, color);
         write(now + " / " + max, right, y + tall / 2 + 10, 28, c[5], 2, false, 162);
+    }
+    /** The game's own bar at x: its ends as they are, its middle drawn out, its fill cut where the value is. Both are put together once per length */
+    private void own(float x, float y, float end, float tall, float at, int color) {
+        ThorHudArt a = hud; ThorHudArt.Pic b = a.pics[ThorHudArt.BASE], f = a.pics[color == FP && a.pics[ThorHudArt.BLUE] != null ? ThorHudArt.BLUE : color == ST && a.pics[ThorHudArt.GREEN] != null ? ThorHudArt.GREEN : ThorHudArt.RED];
+        float k = Math.min(tall * 0.58f / (a.bottom - a.top), (tall + 10) / b.h), high = b.h * k, t = y + tall / 2 - (a.top + a.bottom) / 2f * k, ends = Math.min(a.cap * k, (end - x) / 3);
+        int pw = Math.max(8, Math.round((end - x) * u)), ph = Math.max(4, Math.round(high * u));
+        long key = 1L << 62 | (long) pw << 20 | ph;
+        Bitmap m = marks.get(key);
+        if (m == null) {
+            Bitmap s = Bitmap.createBitmap(b.p, b.w, b.h, Bitmap.Config.ARGB_8888);
+            m = Bitmap.createBitmap(pw, ph, Bitmap.Config.ARGB_8888); Canvas v = new Canvas(m); float e = ends * u, w1 = b.w - 2 * a.cap;
+            v.save(); v.clipRect(0, 0, e, ph); box.set(0, 0, e * b.w / a.cap, ph); v.drawBitmap(s, null, box, image); v.restore();
+            v.save(); v.clipRect(pw - e, 0, pw, ph); box.set(pw - e * b.w / a.cap, 0, pw, ph); v.drawBitmap(s, null, box, image); v.restore();
+            float g1 = (pw - 2 * e) / w1; v.save(); v.clipRect(e, 0, pw - e, ph); box.set(e - a.cap * g1, 0, e - a.cap * g1 + b.w * g1, ph); v.drawBitmap(s, null, box, image); v.restore();
+            marks.put(key, m);
+        }
+        box.set(x, t, end, t + high); g.drawBitmap(m, null, box, image);
+        if (at <= 0) return;
+        float l = x + Math.min(a.left * k, ends), r = end - Math.min((b.w - a.right) * k, ends), t0 = t + a.top * k, t1 = t + a.bottom * k;
+        int fw = Math.max(4, Math.round((r - l) * u)), fh = Math.max(2, Math.round((t1 - t0) * u));
+        key = 3L << 61 | (long) (color & 0xFFFFFF) << 32 | (long) fw << 16 | fh;
+        m = marks.get(key);
+        if (m == null) {
+            boolean own = f == a.pics[ThorHudArt.RED] ? color == HP && !a.grey : true;
+            Bitmap s = Bitmap.createBitmap(own ? f.p : ThorHudArt.tint(f.p, color == HP ? 0xFFB5362C : color == FP ? 0xFF4479C4 : 0xFF57A052), f.w, f.h, Bitmap.Config.ARGB_8888);
+            m = Bitmap.createBitmap(fw, fh, Bitmap.Config.ARGB_8888); box.set(0, 0, fw, fh); new Canvas(m).drawBitmap(s, null, box, image);
+            marks.put(key, m);
+        }
+        g.save(); g.clipRect(l, t0 - 1, l + (r - l) * at, t1 + 1); box.set(l, t0, r, t1); g.drawBitmap(m, null, box, image); g.restore();
+    }
+    /** One of the game's pictures in a square, or nothing where it is not to be had; says whether it drew */
+    private boolean piece(int which, float x, float y, float size) {
+        ThorHudArt.Pic p = real() ? hud.pics[which] : null;
+        if (p == null) return false;
+        int px = Math.max(4, Math.round(size * u)); long key = 5L << 60 | (long) which << 32 | px;
+        Bitmap m = marks.get(key);
+        if (m == null) {
+            float k = px / (float) Math.max(p.w, p.h); m = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888);
+            Bitmap s = Bitmap.createBitmap(p.p, p.w, p.h, Bitmap.Config.ARGB_8888);
+            for (; k < 0.5f && s.getWidth() > 8 && s.getHeight() > 8; k *= 2) { Bitmap q = Bitmap.createBitmap(s.getWidth() / 2, s.getHeight() / 2, Bitmap.Config.ARGB_8888); box.set(0, 0, q.getWidth(), q.getHeight()); new Canvas(q).drawBitmap(s, null, box, image); s = q; }   // by halves: smooth
+            float w0 = p.w * px / (float) Math.max(p.w, p.h), h0 = p.h * px / (float) Math.max(p.w, p.h);
+            box.set((px - w0) / 2, (px - h0) / 2, (px + w0) / 2, (px + h0) / 2); new Canvas(m).drawBitmap(s, null, box, image);
+            marks.put(key, m);
+        }
+        float l = Math.round((x - size / 2) * u) / u, t = Math.round((y - size / 2) * u) / u;
+        box.set(l, t, l + px / u, t + px / u); g.drawBitmap(m, null, box, image);
+        return true;
     }
     private void number(String label, String value, float l, float y, int color, float size) {
         float wide = write(label, l, y, 28, c[6], 0, false, 0);
@@ -320,9 +371,12 @@ final class ThorPanel {
                 bar("HP", status.hp, status.maxHp, HP, y, tall, mid - 34); bar("FP", status.fp, status.maxFp, FP, y + step, tall, mid - 34); bar("ST", status.stamina, status.maxStamina, ST, y + 2 * step, tall, mid - 34);
                 rect(mid - 14, y, mid - 12.5f, y + 2 * step + tall, 0, c[3]);
                 int lost = store.num("dropped", 0);
-                number("Runes", status.runes < 0 ? "--" : commas(status.runes), mid + 8, y + tall / 2 + 13, c[4], slim ? 34 : 42);
-                number("Dropped", lost > 0 ? commas(lost) : "None", mid + 8, y + step + tall / 2 + 11, lost > 0 ? RED : c[6], slim ? 29 : 32);
-                number("Deaths", String.valueOf(store.deaths), mid + 8, y + 2 * step + tall / 2 + 11, c[5], slim ? 29 : 32);
+                float in = real() && hud.pics[ThorHudArt.RUNES] != null ? tall + 14 : 0;
+                if (in > 0) piece(ThorHudArt.RUNES, mid + 8 + in / 2 - 5, y + tall / 2, tall + 8);
+                if (in > 0) piece(ThorHudArt.DROPPED, mid + 8 + in / 2 - 5, y + step + tall / 2, tall + 4);
+                number("Runes", status.runes < 0 ? "--" : commas(status.runes), mid + 8 + in, y + tall / 2 + 13, c[4], slim ? 34 : 42);
+                number("Dropped", lost > 0 ? commas(lost) : "None", mid + 8 + in, y + step + tall / 2 + 11, lost > 0 ? RED : c[6], slim ? 29 : 32);
+                number("Deaths", String.valueOf(store.deaths), mid + 8 + in, y + 2 * step + tall / 2 + 11, c[5], slim ? 29 : 32);
                 y += 3 * step + 4;
             } else { write(message, w / 2, y + 78, 33, c[6], 1, false, w - 2 * M - 20); y += 142; }
             if (slots != null && !slim) {
@@ -445,6 +499,7 @@ final class ThorPanel {
             if (x < -40 || x > w + 40 || y < -40 || y > end + 40) continue;
             int k = p.kind == ThorStore.PIN_GRACE ? GRACE : p.kind == ThorStore.PIN_BOSS ? HP : p.kind == ThorStore.PIN_DEATH ? DEATH : MINE;
             float r = p == chosen ? 21 : 15;
+            if (p.kind == ThorStore.PIN_DEATH && piece(ThorHudArt.DROPPED, x, y, p == chosen ? 74 : 58)) continue;
             fill.setColor(0xFF000000); g.drawCircle(x, y, r + 4, fill); fill.setColor(k); g.drawCircle(x, y, r, fill);
             if (p.kind == ThorStore.PIN_DEATH) { fill.setColor(0xFF000000); g.drawCircle(x, y, r * 0.45f, fill); }
         }
@@ -631,7 +686,7 @@ final class ThorPanel {
         y = head("Theme", y);
         y = choices(THEMES, THEME, store.num("theme", 0), y, 3);
         y = head("Second screen", y);
-        String[] s = {"Notes page", "Larger text", "Hide names of bosses you have not beaten", "Smaller status, bigger buttons", "Hide map areas I have not walked through"}; boolean[] or = {true, false, false, false, false};
+        String[] s = {"Notes page", "Larger text", "Hide names of bosses you have not beaten", "Smaller status, bigger buttons", "Hide map areas I have not walked through", "Bars and rune icons from the game"}; boolean[] or = {true, false, false, false, false, true};
         for (int i = 0; i < s.length; i++) y = tick(y, s[i], null, store.on(TOGGLES[i], or[i]), TOGGLE, i, TOP, end);
         y += 10;
         button(M, y, w - M, y + 78, "Wrong pouch names? Tap to shuffle", null, ORDER, 0, false); y += 90;
@@ -894,7 +949,7 @@ final class ThorPanel {
             case FPS: if (!testing()) host.fps(CAPS[a]); break;
             case GEN: host.frameGen(a == 1); break;
             case THEME: store.put("theme", a); break;
-            case TOGGLE: store.put(TOGGLES[a], store.on(TOGGLES[a], a == 0) ? 0 : 1); break;
+            case TOGGLE: store.put(TOGGLES[a], store.on(TOGGLES[a], a == 0 || a == 5) ? 0 : 1); break;
             case ORDER: store.put("pouch", (store.num("pouch", 0) + 1) % ORDERS.length); tab = HOME; break;
             case CLEAR: store.put("dropped", 0); store.clearDeath(); break;
             case PAGE: speedPage = a == 1; scroll[SETTINGS] = 0; break;

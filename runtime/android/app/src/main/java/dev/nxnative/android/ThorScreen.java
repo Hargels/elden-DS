@@ -89,7 +89,7 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
         thread = new HandlerThread("thor-data", android.os.Process.THREAD_PRIORITY_BACKGROUND); thread.start();
         work = new Handler(thread.getLooper());
         if (store.on("picture", false)) work.post(loader);
-        join = new ThorJoin(store);
+        join = new ThorJoin(store); cache = a.getFilesDir();
         String path = a.getIntent().getStringExtra("game");
         if (path != null) { tiles = new Tiles(new File(path)); panel.art = tiles; }
     }
@@ -527,6 +527,8 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
     // ---- the game's own map: tiles read and unpacked on a thread of their own, the last asked for first ----
 
     private ThorJoin join; private Tiles tiles;
+    private File cache;
+    private final class Bars implements Runnable { final ThorHudArt h; Bars(ThorHudArt h) { this.h = h; } @Override public void run() { panel.hud = h; if (panel.tab == ThorPanel.HOME && !panel.dim) redraw(); } }
     private final class Tiles implements ThorPanel.Art, Runnable {
         private static final int KEEP = 240, WAIT = 180;
         private final File from; private final ThorMapArt art = new ThorMapArt(ThorScreen.this);
@@ -558,6 +560,9 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
                 try { System.loadLibrary("er_dcx"); System.loadLibrary("thormap"); art.open(from, new File(store.dir, "map-report.txt")); }
                 catch (LinkageError e) { note("second screen: map art: " + e); art.problem = "The map reader could not start"; }
                 state = art.ready() ? 1 : 2; ui.post(draw);
+                ThorHudArt h = new ThorHudArt(ThorScreen.this);   // after the map: the first time takes a while
+                h.open(from, new File(cache, "thor-bars.bin"), new File(store.dir, "bars-report.txt"));
+                if (h.ready) ui.post(new Bars(h));
                 return;
             }
             if (state != 1) return;
