@@ -40,7 +40,7 @@ To update, use the update check in the app, or install the new APK over the old 
 
 ## Good to know
 
-- The game starts with the setup that held 30 fps on a Thor Max: 720p, 87.5% 3D resolution, a 30 fps cap, and all graphics settings at 0 except shadows and lighting at 1. If you had already picked your own graphics or resolution, yours stay. Change them in the app's game settings.
+- The game starts with the setup that held 30 fps on a Thor Max: 720p, 87.5% 3D resolution, a 30 fps cap, and all graphics settings at 0 except shadows and lighting at 1. If you update from an earlier version, the app asks first whether to use it or keep yours. Change them in the app's game settings.
 - Picking an item or spell on the bottom screen writes which slot is selected into the running game's memory. Nothing else is written. Keep a save backup all the same.
 - If tapping an item does the wrong thing, try **Settings > Button that uses items in the game**.
 - If an item is crossed out but should work, hold it for half a second to use it anyway.

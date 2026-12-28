@@ -46,7 +46,7 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
     private long begun; private boolean refused; private volatile boolean open;
     private File logs;
 
-    static void install(Application app) { ThorSetup.first(app); ThorDriver.early(app); app.registerActivityLifecycleCallbacks(new ThorScreen()); }
+    static void install(Application app) { ThorSetup.install(app); ThorDriver.early(app); app.registerActivityLifecycleCallbacks(new ThorScreen()); }
 
     private static boolean ours(Activity a) { return a instanceof GameActivity && ThorData.TITLE.equals(a.getIntent().getStringExtra("title_id")); }
 
