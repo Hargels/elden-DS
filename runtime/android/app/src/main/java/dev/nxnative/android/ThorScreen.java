@@ -630,8 +630,20 @@ String[] q = at.split(","); if (q.length == 3) try { gear.pick = Integer.parseIn
     }
     private final ThorPress press = new ThorPress(); private boolean pressing; private int player = -1;
     private final ThorPress.Keys keys = new ThorPress.Keys() {
-        @Override public void key(int code, boolean down) { try { Native.key(player, code, down); } catch (UnsatisfiedLinkError e) { /* not started */ } }
+        @Override public void key(int code, boolean down) { try { Native.key(player, real(code), down); } catch (UnsatisfiedLinkError e) { /* not started */ } }
     };
+    private String padMap; private int padLabels;
+    /** The key that presses in the game what this place on a pad stands for (ThorPad) */
+    private int real(int code) {
+        if (padMap == null) {
+            String m = null, l = null;
+            try { m = android.system.Os.getenv("DM_PAD_MAP"); l = android.system.Os.getenv("DM_PAD_LABELLED"); } catch (RuntimeException e) { /* the settings then */ }
+            try { if (m == null) m = Prefs.padMap(game, ThorData.TITLE); if (l == null) l = Prefs.xboxButtons(game, ThorData.TITLE) == 2 ? "2" : "0"; } catch (RuntimeException e) { note("second screen: buttons: " + e); }
+            padMap = m == null ? "" : m; try { padLabels = l == null ? 0 : Integer.parseInt(l.trim()); } catch (NumberFormatException e) { padLabels = 0; }
+            note("second screen: button map \"" + padMap + "\", labels " + padLabels);
+        }
+        return ThorPad.key(code, padMap, padLabels);
+    }
     private final Runnable presser = new Runnable() {
         @Override public void run() {
             long wait = press.step(keys); pressing = wait >= 0;
@@ -649,6 +661,7 @@ String[] q = at.split(","); if (q.length == 3) try { gear.pick = Integer.parseIn
 
     private static final int WHEEL = 100; private static final long AGAIN = 800;   // a second tap on an item sooner is a double tap, not a second drink
     private long used; private int heldKey, turnBox, turnTo, turns;
+    private static final int[] USES = {KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_A};   // the Switch's Y, X, A, B
     private static int hand(int box) { return box == ThorGear.LEFT ? KeyEvent.KEYCODE_BUTTON_L1 : KeyEvent.KEYCODE_BUTTON_R1; }
     private boolean choose(int box, int place) {
         if (picker == null) picker = new ThorGear(memory);
@@ -658,7 +671,7 @@ String[] q = at.split(","); if (q.length == 3) try { gear.pick = Integer.parseIn
     }
     /** Which button uses what the box shows; 0: none, and why was said */
     private int button(int box, int place) {
-        if (box == ThorGear.ITEM) return KeyEvent.KEYCODE_BUTTON_X;
+        if (box == ThorGear.ITEM) return USES[Math.max(0, Math.min(3, store.num("usekey", 0)))];
         if (box != ThorGear.SPELL) return hand(box);
         ThorGear.Now n = panel.gear; if (n == null) return 0;
         int h = store.caster(place >= 0 ? n.spells[place] : n.id(ThorGear.SPELL), n.id(ThorGear.LEFT), n.id(ThorGear.RIGHT));

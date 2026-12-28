@@ -238,7 +238,7 @@ final class ThorPanel {
 
     private static final int TAB = 1, OFF = 2, ACT = 3, EDIT = 4, SLOTS = 5, ADD = 6, PICK = 7, RENAME = 8, LEFT = 9, RIGHT = 10, DELETE = 11, DONE = 12, ZOOM = 13, FOLLOW = 14, PIN = 15,
             PICTURE = 16, UNPIN = 17, SIDE = 18, QUEST = 19, STEP = 20, REGION = 21, BOSS = 22, GFX = 23, FPS = 24, GEN = 25, THEME = 26, TOGGLE = 27, NOTE = 28, NOTENEW = 29, NOTEDEL = 30,
-            KEY = 31, MAPAREA = 32, ORDER = 33, FITOFF = 34, REFIT = 35, CLEAR = 36, PAGE = 37, TEST = 38, OPTION = 39, DRIVER = 40, THREADS = 41, LIGHTER = 42, COOL = 43, COOLTEST = 44, BOX = 45;
+            KEY = 31, MAPAREA = 32, ORDER = 33, FITOFF = 34, REFIT = 35, CLEAR = 36, PAGE = 37, TEST = 38, OPTION = 39, DRIVER = 40, THREADS = 41, LIGHTER = 42, COOL = 43, COOLTEST = 44, BOX = 45, USEKEY = 46;
     private static final String[] TOGGLES = {"notes", "large", "hidebosses", "slim", "hidemap", "gamebars", "slowpouch", "wheel"};
 
     void draw(Canvas canvas, long now) {
@@ -817,6 +817,8 @@ final class ThorPanel {
         String[] s = {"Notes page", "Larger text", "Hide names of bosses you have not beaten", "Smaller status, bigger buttons", "Hide map areas I have not walked through", "Bars, icons and item pictures from the game", "Slower pouch buttons, if one also swaps your item", "Quick slots on Home (off: the old buttons)"}; boolean[] or = {true, false, false, false, false, true, false, true};
         for (int i = 0; i < s.length; i++) y = tick(y, s[i], null, store.on(TOGGLES[i], or[i]), TOGGLE, i, TOP, end);
         y += 10;
+        y = head("Button that uses items in the game", y);
+        y = choices(new String[] {"Y (normal)", "X", "A", "B"}, USEKEY, store.num("usekey", 0), y, 4);
         button(M, y, w - M, y + 78, "Wrong pouch names? Tap to shuffle", null, ORDER, 0, false); y += 90;
         button(M, y, w - M, y + 78, "Clear dropped runes", null, CLEAR, 0, false); y += 90;
         if (picture != null) { button(M, y, w - M, y + 78, "Line up the map picture again", null, REFIT, 0, false); y += 90; }
@@ -1095,6 +1097,7 @@ final class ThorPanel {
             case FPS: if (!testing()) host.fps(CAPS[a]); break;
             case GEN: host.frameGen(a == 1); break;
             case THEME: store.put("theme", a); break;
+            case USEKEY: store.put("usekey", a); break;
             case TOGGLE: store.put(TOGGLES[a], store.on(TOGGLES[a], a == 0 || a == 5 || a == 7) ? 0 : 1); break;
             case ORDER: store.put("pouch", (store.num("pouch", 0) + 1) % ORDERS.length); tab = HOME; break;
             case CLEAR: store.put("dropped", 0); store.clearDeath(); break;

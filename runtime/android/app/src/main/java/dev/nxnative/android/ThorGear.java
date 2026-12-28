@@ -60,6 +60,10 @@ class ThorGear {
     private long where(long g) throws IOException { return pick < 0 ? g + spot : pointer(g + pick) + spot; }
     /** The place of the chosen quick item, -2 when not known */
     private int chosen(byte[] b, long g, int[] slots, int list) throws IOException {
+        if (learned) { int o = list - 0x110 - FROM, v = items(b, o, slots); if (v > -2) { pick = -1; plus = 0; spot = o + FROM + 0x98; learned = false; return v; } }   // where it belongs: better than what was learned
+        try { return placed(b, g, slots, list); } catch (IOException e) { if (spot < 0) throw e; spot = -1; learned = false; return placed(b, g, slots, list); }   // what it lay in is gone
+    }
+    private int placed(byte[] b, long g, int[] slots, int list) throws IOException {
         if (spot >= 0) {
             int v = i32(read(where(g), 4), 0) - plus;
             if (v >= -1 && v < 10 && (v < 0 || slots[v] != 0)) {
