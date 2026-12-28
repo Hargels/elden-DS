@@ -13,7 +13,7 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Reads the running game for the second screen, Elden Ring Tarnished Edition 1.0.1 only. Read only: nothing in the game is written. Reads go through /proc/self/mem, so an
+ * Reads the running game for the second screen, Elden Ring Tarnished Edition 1.0.1 only. This class only reads (ThorGear alone writes, and only which spell or item is chosen). Reads go through /proc/self/mem, so an
  * address that is gone gives an error instead of a crash. Used from ThorScreen's data thread alone.
  * <p>
  * Status and runes use the profile's cheat table offsets. Position, progress and items have no known offsets in this build: they are found by the shape the same structures have
@@ -351,6 +351,7 @@ final class ThorData {
             return out.isEmpty() ? null : out;
         } catch (IOException e) { return null; }
     }
+    int listAt() { return slotsAt; }
     boolean itemsFound() { return slotsAt != NONE; }
 
     // ---- what a next version needs when a shape was not recognized: the raw words, once, in the game's log ----

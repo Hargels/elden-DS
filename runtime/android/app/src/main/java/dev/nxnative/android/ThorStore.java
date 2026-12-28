@@ -58,7 +58,7 @@ final class ThorStore {
     /** Each item's picture number in the game */
     final java.util.HashMap<Integer, Integer> icons = new java.util.HashMap<>();
 
-    void guide(InputStream q, InputStream b, InputStream g, InputStream i, InputStream p1) throws IOException {
+    void guide(InputStream q, InputStream b, InputStream g, InputStream i, InputStream p1, InputStream w1) throws IOException {
         Quest at = null;
         for (String l : lines(q)) {
             if (l.startsWith("= ")) {
@@ -80,6 +80,25 @@ final class ThorStore {
         for (int k = 0; k < graces.length; k++) graces[k] = Integer.parseInt(gl.get(k));
         for (String l : lines(i)) { int t = l.indexOf('\t'); items.put(Integer.valueOf(l.substring(0, t)), l.substring(t + 1)); }
         for (String l : lines(p1)) { int t = l.indexOf('\t'); icons.put(Integer.valueOf(l.substring(0, t)), Integer.valueOf(l.substring(t + 1))); }
+        for (String l : lines(w1)) {
+            String[] p = l.split("\t");
+            if (p[0].equals("spell")) { if (p[2].equals("1")) prayers.add(Integer.valueOf(p[1])); else sorceries.add(Integer.valueOf(p[1])); continue; }
+            Weapon x = new Weapon(); x.icon = Integer.parseInt(p[1]); x.kind = Integer.parseInt(p[2]); x.name = p[3]; weapons.put(Integer.valueOf(p[0]), x);
+        }
+    }
+    static final class Weapon { int icon, kind; String name; }
+    static final int STAFF = 57, SEAL = 61;
+    /** By their number without the upgrade and the affinity; those of the expansion are not in the list */
+    final java.util.HashMap<Integer, Weapon> weapons = new java.util.HashMap<>(); final java.util.HashSet<Integer> prayers = new java.util.HashSet<>(), sorceries = new java.util.HashSet<>();
+    Weapon weapon(int id) { return weapons.get(id / 10000); }
+    /** Which hand casts this spell: 2 right, 1 left, 0 neither. A weapon not in the list may be a staff or a seal, and is taken when no known one is there */
+    int caster(int spell, int left, int right) {
+        int want = prayers.contains(spell) ? SEAL : sorceries.contains(spell) ? STAFF : 0;
+        for (int pass = 0; pass < 2; pass++) for (int hand = 2; hand >= 1; hand--) {
+            int id = hand == 2 ? right : left; if (id <= 0) continue; Weapon w = weapon(id);
+            if (pass == 0 ? w != null && (w.kind == want || want == 0 && (w.kind == STAFF || w.kind == SEAL)) : w == null) return hand;
+        }
+        return 0;
     }
 
     void load() {

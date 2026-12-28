@@ -1,4 +1,4 @@
-icons.tsv: item picture numbers taken from ERDB (https://github.com/EldenRingDatabase/erdb), under this license:
+icons.tsv, weapons.tsv: picture numbers and kinds of items, weapons and spells taken from ERDB (https://github.com/EldenRingDatabase/erdb), under this license:
 
 MIT License
 

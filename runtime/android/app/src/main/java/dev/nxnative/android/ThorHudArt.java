@@ -296,17 +296,17 @@ final class ThorHudArt {
 
     // ---- finding and keeping ----
 
-    private static final int KIND = 0x54484232;
+    private static final int KIND = 0x54484233;
     /** kept: the pieces from an earlier start; out: what was found, names and sizes only */
     void open(File game, File kept, File out) {
         String id = game.getPath(); int cutAt = id.indexOf(".nup:"); if (cutAt > 0) game = new File(id.substring(0, cutAt + 4));
         long stamp = game.length() * 31 + game.lastModified();
         try { if (load(kept, stamp) && index(beside(kept), stamp)) { if (bars()) measure(); ready = true; told(); log.line("bars: the game's own, kept from before"); return; } } catch (IOException | RuntimeException e) { log.line("bars: kept pieces: " + e); }
         this.out = out.getParentFile(); if (this.out != null) this.out.mkdirs();
-        try { find(game); saveItems(beside(kept), stamp); save(kept, stamp); index(beside(kept), stamp); ready = true; told(); }
+        try { File part = new File(beside(kept).getPath() + ".new"); part.delete(); where.clear(); fresh = new java.io.RandomAccessFile(part, "rw"); fresh.write(new byte[24]); find(game); saveItems(part, beside(kept), stamp); save(kept, stamp); index(beside(kept), stamp); ready = true; told(); }
         catch (IOException | RuntimeException | LinkageError e) { say("not used: " + e); java.util.Arrays.fill(pics, null); state = "Game art not found: " + e.getMessage(); }
         catch (OutOfMemoryError e) { say("not used: too little memory"); java.util.Arrays.fill(pics, null); state = "Game art: too little memory this time"; }
-        finally { fresh.clear(); page = null; }
+        finally { if (fresh != null) try { fresh.close(); } catch (IOException e) { /* nothing more to do */ } fresh = null; page = null; if (!ready) where.clear(); }
         try (FileOutputStream o = new FileOutputStream(out)) { o.write(report.toString().getBytes("UTF-8")); } catch (IOException e) { log.line("bars: no report: " + e); }
     }
     private File out;
@@ -365,7 +365,7 @@ final class ThorHudArt {
                         Matcher m = ICON.matcher(q.name);
                         if (m.matches()) {
                             int n = Integer.parseInt(m.group(1));
-                            if (wanted.contains(n) && !fresh.containsKey(n) && (long) q.w * q.h < 1 << 20) { Pic p = cut(sheet, q, k); if (p != null) fresh.put(n, pack(fit(p, ITEM, ITEM))); }
+                            if (wanted.contains(n) && !where.containsKey(n) && (long) q.w * q.h < 1 << 20) { Pic p = cut(sheet, q, k); if (p != null) keep(n, pack(fit(p, ITEM, ITEM))); }
                         } else if (q.w >= 20 && q.h >= 12 && (long) q.w * q.h < 3 << 20) show(sheet, q, k);
                     }
                 } catch (IOException e) { say(name + ": " + e.getMessage()); }
@@ -375,8 +375,8 @@ final class ThorHudArt {
         } finally { big.close(); }
         if (pics[RUNES] == null) pics[RUNES] = pics[DROPPED];
         if (bars()) { measure(); say("bar " + pics[BASE].w + "x" + pics[BASE].h + ": end " + cap + ", inside " + left + "-" + right + " by " + top + "-" + bottom + (grey ? ", grey fill" : ", coloured fill")); }
-        else { say("the bars are not there by the names known"); if (pics[RUNES] == null && pics[GRACE] == null && fresh.isEmpty()) throw new IOException("none of the pictures could be read"); }
-        say(fresh.size() + " of " + want.length + " item pictures");
+        else { say("the bars are not there by the names known"); if (pics[RUNES] == null && pics[GRACE] == null && where.isEmpty()) throw new IOException("none of the pictures could be read"); }
+        say(where.size() + " of " + want.length + " item pictures");
     }
     private static final Pattern ICON = Pattern.compile("(?i)MENU_ItemIcon_0*(\\d{1,8})");
     /** A few places across a sheet, not too large, to tell its order by */
@@ -442,27 +442,28 @@ final class ThorHudArt {
 
     // ---- the items' pictures: a file of their own, each read when it is first drawn ----
 
-    private final java.util.TreeMap<Integer, byte[]> fresh = new java.util.TreeMap<>(); private final HashMap<Integer, long[]> where = new HashMap<>(); private File items;
+    private java.io.RandomAccessFile fresh; private final HashMap<Integer, long[]> where = new HashMap<>(); private File items;
     private static byte[] pack(Pic p) throws IOException {
         ByteArrayOutputStream a = new ByteArrayOutputStream();
         try (DataOutputStream o = new DataOutputStream(new java.util.zip.DeflaterOutputStream(a))) { o.writeInt(p.w); o.writeInt(p.h); for (int q : p.p) o.writeInt(q); }
         return a.toByteArray();
     }
-    private void saveItems(File f, long stamp) throws IOException {
-        File t = new File(f.getPath() + ".new");
-        try (DataOutputStream o = new DataOutputStream(new java.io.BufferedOutputStream(new FileOutputStream(t)))) {
-            o.writeInt(KIND); o.writeLong(stamp); o.writeInt(fresh.size()); long at = 16 + 16L * fresh.size();
-            for (java.util.Map.Entry<Integer, byte[]> e : fresh.entrySet()) { o.writeInt(e.getKey()); o.writeLong(at); o.writeInt(e.getValue().length); at += e.getValue().length; }
-            for (byte[] b : fresh.values()) o.write(b);
-        }
-        if (!t.renameTo(f)) throw new IOException("the item pictures could not be kept");
+    private void keep(int n, byte[] b) throws IOException { long at = fresh.length(); fresh.seek(at); fresh.write(b); where.put(n, new long[] {at, b.length}); }
+    /** The pictures are in the file already: the list of them follows, and the first words say where it is */
+    private void saveItems(File part, File f, long stamp) throws IOException {
+        ByteArrayOutputStream a = new ByteArrayOutputStream(); DataOutputStream o = new DataOutputStream(a); o.writeInt(where.size());
+        for (java.util.Map.Entry<Integer, long[]> e : where.entrySet()) { o.writeInt(e.getKey()); o.writeLong(e.getValue()[0]); o.writeInt((int) e.getValue()[1]); }
+        long at = fresh.length(); fresh.seek(at); fresh.write(a.toByteArray()); fresh.seek(0); fresh.writeInt(KIND); fresh.writeLong(stamp); fresh.writeLong(at); fresh.close();
+        if (!part.renameTo(f)) throw new IOException("the item pictures could not be kept");
     }
     private boolean index(File f, long stamp) throws IOException {
         if (!f.isFile()) return false;
-        try (DataInputStream i = new DataInputStream(new java.io.BufferedInputStream(new FileInputStream(f)))) {
+        try (java.io.RandomAccessFile i = new java.io.RandomAccessFile(f, "r")) {
             if (i.readInt() != KIND || i.readLong() != stamp) return false;
-            int n = i.readInt(); where.clear();
-            for (int k = 0; k < n; k++) { int id = i.readInt(); long at = i.readLong(); int z = i.readInt(); if (at < 0 || z <= 0 || at + z > f.length()) return false; where.put(id, new long[] {at, z}); }
+            long from = i.readLong(); if (from < 24 || from + 4 > f.length() || f.length() - from > 1 << 20) return false;
+            byte[] b = new byte[(int) (f.length() - from)]; i.seek(from); i.readFully(b); DataInputStream d = new DataInputStream(new ByteArrayInputStream(b));
+            int n = d.readInt(); where.clear();
+            for (int k = 0; k < n; k++) { int id = d.readInt(); long at = d.readLong(); int z = d.readInt(); if (at < 0 || z <= 0 || at + z > from) return false; where.put(id, new long[] {at, z}); }
         }
         items = f; return true;
     }

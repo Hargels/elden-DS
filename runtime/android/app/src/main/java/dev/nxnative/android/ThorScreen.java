@@ -67,7 +67,7 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
         if (!dir.isDirectory() && !dir.mkdirs() || !dir.canWrite()) dir = new File(a.getExternalFilesDir(null), "thor");
         store = new ThorStore(dir);
         try {
-            store.guide(a.getAssets().open("thor/quests.txt"), a.getAssets().open("thor/bosses.tsv"), a.getAssets().open("thor/graces.txt"), a.getAssets().open("thor/items.tsv"), a.getAssets().open("thor/icons.tsv"));
+            store.guide(a.getAssets().open("thor/quests.txt"), a.getAssets().open("thor/bosses.tsv"), a.getAssets().open("thor/graces.txt"), a.getAssets().open("thor/items.tsv"), a.getAssets().open("thor/icons.tsv"), a.getAssets().open("thor/weapons.tsv"));
         } catch (IOException | RuntimeException e) { note("second screen: guide lists: " + e); }
         store.load();
         panel = new ThorPanel(store, this); panel.press = press;
@@ -144,7 +144,7 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
     private void close() {
         if (speed != null && speed.running()) speed.stop("Stopped: the game left the screen");
         if (cool != null && cool.running()) cool.stop("Stopped: the game left the screen");
-        ui.removeCallbacks(presser); press.clear(keys); pressing = false;
+        ui.removeCallbacks(presser); ui.removeCallbacks(holder); ui.removeCallbacks(turner); press.clear(keys); pressing = false; release();
         Presentation p = window; window = null; view = null; open = false;
         if (p != null) try { p.dismiss(); } catch (RuntimeException e) { note("second screen: " + e); }
     }
@@ -161,6 +161,7 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
     private HashSet<Integer> flags; private int[] slots; private HashMap<Integer, Integer> counts;
     private ThorData.Status status; private ThorData.Place place; private float lastX, lastZ, heading; private boolean moved;
     private int ticks, headArea;
+    private ThorGear gear, picker; private ThorGear.Now inHand; private volatile int list = -1; private boolean gearSaid;
 
     private final Runnable saver = new Runnable() { @Override public void run() { try { store.save(); } catch (IOException e) { note("second screen: not saved: " + e); } } };
 
@@ -205,6 +206,13 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
             if (q != null && !java.util.Arrays.equals(q, slots)) { slots = q; changed = true; }
             if (c != null && !c.equals(counts)) { counts = c; changed = true; }
         }
+        if (s != null && slots != null) {   // what is in hand changes with every press of an arrow: each time
+            if (gear == null) gear = new ThorGear("/proc/self/mem");
+            gear.base = data.base; list = data.listAt();
+            ThorGear.Now n = gear.now(slots, list);
+            if (n != null && !n.equals(inHand)) { inHand = n; changed = true; }
+            if (!gearSaid && t > 60) { gearSaid = true; note("second screen: in hand: " + gear.where()); panel.gearState = gear.problem.isEmpty() ? "Quick slots on" : "Quick slots, not found:" + (gear.problem.charAt(0) == ' ' ? "" : " ") + gear.problem; }
+        }
         if (s != null && t % 10 == 4) {
             HashSet<Integer> f = data.flags(wanted, now);
             if (f != null && !f.equals(flags)) {
@@ -224,19 +232,19 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
         if (t % 50 == 49) saver.run();
         if (s != null && ++seen == 100) ThorDriver.good(game);   // twenty seconds in the world: this driver works
         boolean slow = t % 5 == 0;
-        if (open && (changed || slow || say != null || speed.running() || cool.running())) ui.post(new Update(s, p, flags, slots, counts, heading, moved, say, slow ? sample() : null, slow, changed));
+        if (open && (changed || slow || say != null || speed.running() || cool.running())) ui.post(new Update(s, p, flags, slots, inHand, counts, heading, moved, say, slow ? sample() : null, slow, changed));
     }
 
     private final class Update implements Runnable {
-        final ThorData.Status s; final ThorData.Place p; final HashSet<Integer> f; final int[] q; final HashMap<Integer, Integer> c; final float h; final boolean m, slow, changed; final String say; final ThorStats.Now n;
-        Update(ThorData.Status s, ThorData.Place p, HashSet<Integer> f, int[] q, HashMap<Integer, Integer> c, float h, boolean m, String say, ThorStats.Now n, boolean slow, boolean changed) {
-            this.n = n;
+        final ThorData.Status s; final ThorData.Place p; final HashSet<Integer> f; final int[] q; final ThorGear.Now g; final HashMap<Integer, Integer> c; final float h; final boolean m, slow, changed; final String say; final ThorStats.Now n;
+        Update(ThorData.Status s, ThorData.Place p, HashSet<Integer> f, int[] q, ThorGear.Now g, HashMap<Integer, Integer> c, float h, boolean m, String say, ThorStats.Now n, boolean slow, boolean changed) {
+            this.n = n; this.g = g;
             this.s = s; this.p = p; this.f = f; this.q = q; this.c = c; this.h = h; this.m = m; this.say = say; this.slow = slow; this.changed = changed;
         }
         @Override public void run() {
             if (window == null || game == null) return;
             boolean marks = f != panel.flags;
-            panel.status = s; panel.place = p; panel.flags = f; panel.slots = q; if (c != panel.counts) panel.stock.see(c); panel.counts = c; panel.heading = h; panel.moved = m;
+            panel.status = s; panel.place = p; panel.flags = f; panel.slots = q; panel.gear = g; if (c != panel.counts) panel.stock.see(c); panel.counts = c; panel.heading = h; panel.moved = m;
             long now = SystemClock.uptimeMillis();
             boolean draw = changed && (panel.tab == ThorPanel.HOME || panel.tab == ThorPanel.MAP) || marks && panel.tab == ThorPanel.QUESTS || say != null || panel.noticeUntil > 0 && now >= panel.noticeUntil;
             if (draw && now >= panel.noticeUntil) panel.noticeUntil = 0;
@@ -562,7 +570,7 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
                 catch (LinkageError e) { note("second screen: map art: " + e); art.problem = "The map reader could not start"; }
                 state = art.ready() ? 1 : 2; ui.post(draw);
                 ThorHudArt h = new ThorHudArt(ThorScreen.this);   // after the map: the first time takes a while
-                HashSet<Integer> want = new HashSet<>(store.icons.values()); h.want = new int[want.size()]; int n = 0; for (int i : want) h.want[n++] = i;
+                HashSet<Integer> want = new HashSet<>(store.icons.values()); for (ThorStore.Weapon x : store.weapons.values()) want.add(x.icon); h.want = new int[want.size()]; int n = 0; for (int i : want) h.want[n++] = i;
                 ui.post(new Bars(h));   // its state is on the settings page
                 h.open(from, new File(cache, "thor-bars.bin"), new File(store.dir, "art/list.txt"));
                 ui.post(new Bars(h));
@@ -611,6 +619,69 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
     }
     private void tap(int act, int code, int hold) { line(act, ThorPress.tap(code, hold)); }
     private void withTop(int act, int code) { line(act, ThorPress.with(KeyEvent.KEYCODE_BUTTON_Y, code, store.on("slowpouch", false))); }
+
+    // ---- the quick slots on Home ----
+
+    private static final int WHEEL = 100; private static final long AGAIN = 800;   // a second tap on an item sooner is a double tap, not a second drink
+    private long used; private int heldKey, turnBox, turnTo, turns;
+    private static int hand(int box) { return box == ThorGear.LEFT ? KeyEvent.KEYCODE_BUTTON_L1 : KeyEvent.KEYCODE_BUTTON_R1; }
+    private boolean choose(int box, int place) {
+        if (picker == null) picker = new ThorGear("/proc/self/mem");
+        picker.base = data.base;
+        if (picker.choose(box, place, panel.slots, list)) return true;
+        note("second screen: not chosen: " + picker.where()); return false;
+    }
+    /** Which button uses what the box shows; 0: none, and why was said */
+    private int button(int box, int place) {
+        if (box == ThorGear.ITEM) return KeyEvent.KEYCODE_BUTTON_X;
+        if (box != ThorGear.SPELL) return hand(box);
+        ThorGear.Now n = panel.gear; if (n == null) return 0;
+        int h = store.caster(place >= 0 ? n.spells[place] : n.id(ThorGear.SPELL), n.id(ThorGear.LEFT), n.id(ThorGear.RIGHT));
+        if (h == 0) { panel.say("Hold a staff or seal to cast", SystemClock.uptimeMillis()); redraw(); return 0; }
+        return hand(h);
+    }
+    @Override public void use(int box, int place) {
+        int p = pad(); long now = SystemClock.uptimeMillis();
+        if (p == -1 || !press.idle() || heldKey != 0 || box == ThorGear.ITEM && now - used < AGAIN) return;
+        player = p;
+        ThorGear.Now n = panel.gear; boolean other = place >= 0 && (n == null || n.at[box] != place);
+        if (other && (box == ThorGear.LEFT || box == ThorGear.RIGHT)) { select(box, place); return; }   // drawing another weapon takes its own time
+        if (box == ThorGear.ITEM && n != null && panel.stock.left(place >= 0 ? n.items[place] : n.id(box), panel.counts) == ThorStock.OUT) { panel.say("None left", now); redraw(); return; }
+        int key = button(box, place); if (key == 0) return;
+        if (other && !choose(box, place)) { panel.say("Could not pick that one", now); redraw(); return; }
+        if (other && n != null) n.at[box] = place;
+        if (box == ThorGear.ITEM) used = now;
+        line(WHEEL + box, new int[] {0, 0, other ? 80 : 0, key, 1, 90, key, 0, 40});   // the game sees the choice first
+    }
+    @Override public void select(int box, int place) {
+        ThorGear.Now n = panel.gear; if (n == null || n.at[box] == place) return;
+        if (box == ThorGear.SPELL || box == ThorGear.ITEM) {
+            if (choose(box, place)) n.at[box] = place; else panel.say("Could not pick that one", SystemClock.uptimeMillis());
+            redraw(); return;
+        }
+        int p = pad(); if (p == -1 || !press.idle()) return;
+        player = p; turnBox = box; turnTo = place; turns = 0; ui.removeCallbacks(turner); turner.run();
+    }
+    /** Weapons change the game's own way, for the character has to draw them: one press, a look at what is in hand, another only if that was not it */
+    private final Runnable turner = new Runnable() {
+        @Override public void run() {
+            ThorGear.Now n = panel.gear;
+            if (window == null || n == null || n.at[turnBox] == turnTo || ++turns > 3) return;
+            if (press.idle()) tap(WHEEL + turnBox, turnBox == ThorGear.LEFT ? KeyEvent.KEYCODE_DPAD_LEFT : KeyEvent.KEYCODE_DPAD_RIGHT, 90);
+            ui.postDelayed(this, 700);
+        }
+    };
+    /** A finger resting on a weapon or a spell holds its button: to block, or to charge */
+    private int holdBox;
+    private final Runnable holder = new Runnable() {
+        @Override public void run() {
+            if (window == null || !press.idle() || heldKey != 0 || !panel.resting(holdBox)) return;
+            int p = pad(), k = p == -1 ? 0 : button(holdBox, -1); if (k == 0) return;
+            player = p; panel.holding = true; heldKey = k; keys.key(k, true); redraw();
+        }
+    };
+    @Override public void rest(int box) { holdBox = box; ui.removeCallbacks(holder); if (box != ThorGear.ITEM) ui.postDelayed(holder, 240); }
+    @Override public void release() { ui.removeCallbacks(holder); if (heldKey != 0) keys.key(heldKey, false); heldKey = 0; panel.holding = false; }
 
     @Override public void act(int what) {
         int p = pad();

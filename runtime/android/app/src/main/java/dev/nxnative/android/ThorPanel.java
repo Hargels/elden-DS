@@ -24,19 +24,21 @@ final class ThorPanel {
     interface Art { boolean ready(); Bitmap tile(int key, boolean all); String state(); }
     Art art;
     /** The game's own bars and rune pictures, once read; null: the plain ones */
-    ThorHudArt hud;
+    ThorHudArt hud; ThorGear.Now gear; boolean holding; String gearState = "";
+    private boolean wheel() { return store.on("wheel", true); }
     private boolean arts() { return hud != null && hud.ready && store.on("gamebars", true); }
     private boolean real() { return arts() && hud.bars(); }
     private final HashMap<Integer, Bitmap> itemPics = new HashMap<>();
     /** The game's own picture of an item, or null */
-    private Bitmap itemPic(int id) {
-        Integer n = id > 0 && arts() ? store.icons.get(id) : null; if (n == null) return null;
+    private Bitmap itemPic(int id) { return art(id > 0 ? store.icons.get(id) : null); }
+    private Bitmap art(Integer n) {
+        if (n == null || n == 0 || !arts()) return null;
         if (itemPics.containsKey(n)) return itemPics.get(n);
         if (itemPics.size() > 40) itemPics.clear();
         ThorHudArt.Pic p = hud.item(n); Bitmap b = p == null ? null : Bitmap.createBitmap(p.p, p.w, p.h, Bitmap.Config.ARGB_8888);
         itemPics.put(n, b); return b;
     }
-    interface Host { void act(int action); void graphics(int preset); void fps(int cap); void frameGen(boolean on); void redraw(); void pickImage();
+    interface Host { void act(int action); void use(int box, int place); void select(int box, int place); void rest(int box); void release(); void graphics(int preset); void fps(int cap); void frameGen(boolean on); void redraw(); void pickImage();
         void test(boolean costs); void option(int i); void driver(boolean asterwake); void threads(boolean on); void lighter(); void cool(int i); void coolTest(); }
     ThorSpeed speed; ThorCool cool; String heat = ""; boolean driverOn, driverNow, threadsOn; String driverInfo = "";
 
@@ -236,8 +238,8 @@ final class ThorPanel {
 
     private static final int TAB = 1, OFF = 2, ACT = 3, EDIT = 4, SLOTS = 5, ADD = 6, PICK = 7, RENAME = 8, LEFT = 9, RIGHT = 10, DELETE = 11, DONE = 12, ZOOM = 13, FOLLOW = 14, PIN = 15,
             PICTURE = 16, UNPIN = 17, SIDE = 18, QUEST = 19, STEP = 20, REGION = 21, BOSS = 22, GFX = 23, FPS = 24, GEN = 25, THEME = 26, TOGGLE = 27, NOTE = 28, NOTENEW = 29, NOTEDEL = 30,
-            KEY = 31, MAPAREA = 32, ORDER = 33, FITOFF = 34, REFIT = 35, CLEAR = 36, PAGE = 37, TEST = 38, OPTION = 39, DRIVER = 40, THREADS = 41, LIGHTER = 42, COOL = 43, COOLTEST = 44;
-    private static final String[] TOGGLES = {"notes", "large", "hidebosses", "slim", "hidemap", "gamebars", "slowpouch"};
+            KEY = 31, MAPAREA = 32, ORDER = 33, FITOFF = 34, REFIT = 35, CLEAR = 36, PAGE = 37, TEST = 38, OPTION = 39, DRIVER = 40, THREADS = 41, LIGHTER = 42, COOL = 43, COOLTEST = 44, BOX = 45;
+    private static final String[] TOGGLES = {"notes", "large", "hidebosses", "slim", "hidemap", "gamebars", "slowpouch", "wheel"};
 
     void draw(Canvas canvas, long now) {
         synchronized (store) {
@@ -375,10 +377,11 @@ final class ThorPanel {
 
     private void home(float end) {
         header(editing ? edited >= 0 ? "Button " + (edited + 1) : "Edit buttons" : place != null ? areaName(place.block) : "Elden Ring", "");
-        button(w - M - 130, 30, w - M, 92, editing ? "Done" : "Edit", null, EDIT, 0, editing);
+        boolean wheel = wheel(); if (wheel) { editing = false; edited = -1; }
+        else button(w - M - 130, 30, w - M, 92, editing ? "Done" : "Edit", null, EDIT, 0, editing);
         float y = TOP;
         if (!editing) {
-            write(stats.brief() + "   " + session, w - M - 152, 74, 28, c[6], 2, false, (w - 2 * M) * 0.42f);
+            write(stats.brief() + "   " + session, w - M - (wheel ? 8 : 152), 74, 28, c[6], 2, false, (w - 2 * M) * 0.42f);
             boolean slim = store.on("slim", false);
             if (status != null) {
                 float tall = slim ? 27 : 36, step = tall + (slim ? 9 : 12), mid = w - M - Math.min(390, (w - 2 * M) * 0.35f);
@@ -393,6 +396,7 @@ final class ThorPanel {
                 number("Deaths", String.valueOf(store.deaths), mid + 8 + in, y + 2 * step + tall / 2 + 11, c[5], slim ? 29 : 32);
                 y += 3 * step + 4;
             } else { write(message, w / 2, y + 78, 33, c[6], 1, false, w - 2 * M - 20); y += 142; }
+            if (wheel) { wheel(y + 4, end - 8); return; }
             if (slots != null && !slim) {
                 StringBuilder s = new StringBuilder();
                 for (int i = 0; i < 10; i++) if (slots[i] != 0) s.append(s.length() == 0 ? "" : "   \u00B7   ").append(item(slots[i]));
@@ -422,6 +426,87 @@ final class ThorPanel {
             action(l, t, l + wide, t + tall, own ? b.name : ACTS[b.act], sub, which, ink, id == 0 ? c[6] : ink, count, left, low, itemPic(id), editing ? SLOTS : ACT, editing ? i : i << 8 | b.act);
         }
     }
+
+    // ---- the quick slots, as the game shows them: spell above, weapons at the sides, item below, and what comes before and after it to either side ----
+
+    private int slideBox = -1; private float slide;   // how far a finger has pulled it, in places
+    private static final float PULL = 92; private static final float[] SIZE = {1, 0.47f, 0.38f, 0.3f};
+    private float bw, bh;
+    /** The box this many places from the middle one: its middle's distance and its size, between two while it is pulled */
+    private float[] spot(float d) {
+        float a = Math.min(3.999f, Math.abs(d)), x = 0; int i = (int) a; float f = a - i;
+        float[] at = new float[5]; for (int k = 1; k < 5; k++) at[k] = at[k - 1] + (bw * SIZE[k - 1] + bw * (k < 4 ? SIZE[k] : 0.2f)) / 2 + 12;
+        x = at[i] + (at[i + 1] - at[i]) * f; float z = SIZE[i] + ((i < 3 ? SIZE[i + 1] : 0.2f) - SIZE[i]) * f;
+        return new float[] {d < 0 ? -x : x, z};
+    }
+    private static int turn(int i, int n) { return ((i % n) + n) % n; }
+    private void wheel(float top, float end) {
+        float name = 46, tall = end - top - name; bh = (tall - 12) / 2; bw = Math.min(bh * 0.82f, (w - 2 * M) / 5); float x = w / 2, mid = top + bh + 6;
+        for (int box = 0; box < 4; box++) if (box != slideBox) row(box, x, mid);
+        if (slideBox >= 0) row(slideBox, x, mid);   // over the others
+        int box = slideBox >= 0 ? slideBox : ThorGear.ITEM; String s = "";
+        if (gear == null) s = status == null ? "" : "Reading your equipment\u2026";
+        else { int[] f = gear.at[box] < 0 ? new int[0] : gear.full(box); int id = f.length == 0 ? 0 : box == slideBox ? gear.of(box)[f[turn(at(f, box) + Math.round(slide), f.length)]] : gear.id(box); if (id > 0) s = label(box, id); }
+        write(s, w / 2, end - 10, 34, c[5], 1, false, w - 2 * M - 40);
+    }
+    private int at(int[] full, int box) { for (int i = 0; i < full.length; i++) if (full[i] == gear.at[box]) return i; return 0; }
+    private String label(int box, int id) {
+        if (box == ThorGear.LEFT || box == ThorGear.RIGHT) { ThorStore.Weapon x = store.weapon(id); return x == null ? "Weapon" : id % 100 > 0 ? x.name + " +" + id % 100 : x.name; }
+        return named(id);
+    }
+    private void row(int box, float cx, float mid) {
+        float x = box == ThorGear.LEFT ? cx - bw - 14 : box == ThorGear.RIGHT ? cx + bw + 14 : cx, low = box == ThorGear.SPELL ? mid - 6 : box == ThorGear.ITEM ? mid + 6 + bh : mid + bh / 2;
+        int[] full = gear == null || gear.at[box] < 0 ? new int[0] : gear.full(box); int n = full.length, all = gear == null || n == 0 ? 0 : gear.of(box).length;
+        boolean pulled = box == slideBox; float d = pulled ? slide : 0;
+        if (n == 0) { slot(x, low, 1, box, 0, false, held(BOX, box)); zone(x - bw / 2, low - bh, x + bw / 2, low, BOX, box | 15 << 4); return; }
+        int side = box == ThorGear.ITEM || pulled ? Math.min(3, n - 1) : 0, here = at(full, box), near = Math.round(d);
+        for (int far = side + 1; far >= 0; far--) for (int s = -1; s <= 1; s += 2) {   // the furthest first
+            if (far == 0 && s == 1) continue;
+            int k = near + s * far; float o = k - d; if (Math.abs(o) > side + 0.5f && far > 0) continue;
+            int place = full[turn(here + k, n)]; float[] p = spot(o); float l = x + p[0] - bw * p[1] / 2, r = x + p[0] + bw * p[1] / 2;
+            if (r < 0 || l > w) continue;
+            boolean chosen = far == 0; slot(x + p[0], low, p[1], box, gear.of(box)[place], !chosen, chosen && !pulled && (held(BOX, box | 15 << 4) || press != null && press.has(100 + box)));
+            if (!pulled) zone(l, low - bh * p[1], r, low, BOX, box | (chosen ? 15 : place) << 4);
+        }
+    }
+    /** One box: dark glass, a thin frame brighter above and below with a small point in the middle, and what it holds */
+    private void slot(float x, float low, float size, int box, int id, boolean small, boolean lit) {
+        float l = x - bw * size / 2, r = x + bw * size / 2, t = low - bh * size, b = low; boolean full = ThorGear.Now.holds(box, id);
+        int left = box == ThorGear.ITEM && full ? stock.left(id, counts) : ThorStock.FINE; boolean out = left == ThorStock.OUT;
+        String n = full ? label(box, id) : ""; boolean low3 = box == ThorGear.ITEM && !out && n.contains("Crimson") && status != null && status.hp > 0 && status.hp * 10 < status.maxHp * 3;
+        int line = plain ? 0xFFFFFFFF : lit || low3 ? 0xFFFFE9A8 : out ? 0xFFFF6A5C : small ? mix(c[4], 0xFF000000, 0.55f) : mix(c[5], c[0], 0.62f);
+        rect(l, t, r, b, 0, out ? lit ? 0xFFC22A20 : 0xFF8E1812 : lit ? c[2] : plain ? 0xFF000000 : mix(c[1], 0xFF000000, 0.75f));
+        if (left == ThorStock.LAST) vignette(l, t, r, b);
+        float q = small ? 2 : 3, e = low3 ? 6 : q;
+        rect(l, t, r, t + e, 0, line); rect(l, b - e, r, b, 0, line); int faint = low3 || lit ? line : mix(line, c[0], 0.6f); rect(l, t, l + (low3 ? 5 : 2), b, 0, faint); rect(r - (low3 ? 5 : 2), t, r, b, 0, faint);
+        if (!plain && !small) { rect(x - 9, t - 2, x + 9, t + 5, 0, line); rect(x - 9, b - 5, x + 9, b + 2, 0, line); }
+        if (!full) return;
+        ThorStore.Weapon arm = box == ThorGear.LEFT || box == ThorGear.RIGHT ? store.weapon(id) : null;
+        Bitmap pic = box == ThorGear.LEFT || box == ThorGear.RIGHT ? art(arm == null ? null : arm.icon) : itemPic(id); float room = Math.min(r - l, b - t) - 2 * q - 4 * size, cy = (t + b) / 2;
+        if (pic != null) { float k = room / Math.max(pic.getWidth(), pic.getHeight()), pw = pic.getWidth() * k / 2, ph = pic.getHeight() * k / 2; box(x - pw, cy - ph, x + pw, cy + ph, pic); }
+        else icon(box == ThorGear.SPELL ? ThorIcons.SPARK : box == ThorGear.LEFT ? ThorIcons.SHIELD : box == ThorGear.RIGHT ? ThorIcons.SWORD : n.startsWith("Flask") ? ThorIcons.FLASK : ThorIcons.GEM, x, cy, room * 0.6f,
+                n.contains("Crimson") ? CRIMSON : n.contains("Cerulean") || box == ThorGear.SPELL ? CERULEAN : c[4], BARE, 0);
+        int many = box == ThorGear.ITEM ? out && ThorStock.flask(id) ? 0 : many(id, n) : -1;
+        if (many >= 0) write(String.valueOf(many), r - 8 * size - 4, b - 12 * size - 4, Math.max(24, 46 * size), c[5], 2, true, 0);
+    }
+    private void box(float l, float t, float r, float b, Bitmap p) { box.set(l, t, r, b); g.drawBitmap(p, null, box, image); }
+
+    boolean resting(int box) { return down != null && down.id == BOX && (down.arg & 15) == box && down.arg >> 4 == 15 && slideBox < 0; }
+    /** A finger on the quick slots: a tap uses, a pull to the side picks, resting holds the button */
+    private void slots(int action, float x) {
+        int box = down.arg & 15, place = down.arg >> 4;
+        if (action == 2) {
+            if (slideBox < 0 && !holding && gear != null && gear.at[box] >= 0 && Math.abs(x - downX) > 26 && gear.full(box).length > 1) { slideBox = box; slidFrom = x; host.release(); }
+            if (slideBox >= 0) slide = (slidFrom - x) / PULL;
+            return;
+        }
+        boolean held = holding; host.release(); int was = slideBox; float far = slide; slideBox = -1; slide = 0; down = null;
+        if (action != 1 || held) return;
+        if (was < 0) { if (Math.abs(x - downX) < 40) host.use(box, place == 15 ? -1 : place); return; }
+        if (gear == null) return;
+        int[] f = gear.full(box); if (f.length > 0) { int to = f[turn(at(f, box) + Math.round(far), f.length)]; if (to != gear.at[box]) host.select(box, to); }
+    }
+    private float slidFrom;
 
     /** One of the player's buttons: its icon in a slot, its name, what it holds */
     private void action(float l, float t, float r, float b, String name, String sub, int which, int ink, int glow, int count, int left, boolean low, Bitmap pic, int id, int arg) {
@@ -723,7 +808,7 @@ final class ThorPanel {
         y = head("Theme", y);
         y = choices(THEMES, THEME, store.num("theme", 0), y, 3);
         y = head("Second screen", y);
-        String[] s = {"Notes page", "Larger text", "Hide names of bosses you have not beaten", "Smaller status, bigger buttons", "Hide map areas I have not walked through", "Bars, icons and item pictures from the game", "Slower pouch buttons, if one also swaps your item"}; boolean[] or = {true, false, false, false, false, true, false};
+        String[] s = {"Notes page", "Larger text", "Hide names of bosses you have not beaten", "Smaller status, bigger buttons", "Hide map areas I have not walked through", "Bars, icons and item pictures from the game", "Slower pouch buttons, if one also swaps your item", "Quick slots on Home (off: the old buttons)"}; boolean[] or = {true, false, false, false, false, true, false, true};
         for (int i = 0; i < s.length; i++) y = tick(y, s[i], null, store.on(TOGGLES[i], or[i]), TOGGLE, i, TOP, end);
         y += 10;
         button(M, y, w - M, y + 78, "Wrong pouch names? Tap to shuffle", null, ORDER, 0, false); y += 90;
@@ -731,6 +816,7 @@ final class ThorPanel {
         if (picture != null) { button(M, y, w - M, y + 78, "Line up the map picture again", null, REFIT, 0, false); y += 90; }
         y = head("Game data", y);
         y = wrap(check, M + 8, y + 28, 28, c[6], w - 2 * M - 16, true);
+        if (!gearState.isEmpty()) y = wrap(gearState, M + 8, y + 4, 28, c[6], w - 2 * M - 16, true);
         if (hud != null) y = wrap(hud.state, M + 8, y + 4, 28, c[6], w - 2 * M - 16, true);
         y = wrap("Your notes, pins and buttons are in " + store.dir, M + 8, y + 4, 28, c[6], w - 2 * M - 16, true);
         g.restore();
@@ -926,8 +1012,9 @@ final class ThorPanel {
         synchronized (store) {
             if (dim || tab != HOME || editing || typed != null) return false;
             Zone z = hit(px / u, py / u);
-            if (z == null || z.id != ACT) return false;
-            host.act(z.arg & 255); host.redraw();
+            if (z == null || z.id != ACT && z.id != BOX) return false;
+            if (z.id == BOX) host.use(z.arg & 15, z.arg >> 4 == 15 ? -1 : z.arg >> 4); else host.act(z.arg & 255);
+            host.redraw();
             return true;
         }
     }
@@ -939,7 +1026,9 @@ final class ThorPanel {
             if (action == 0) {
                 if (dim) { dim = false; down = null; host.redraw(); return; }   // the first touch only wakes it
                 down = hit(x, y); downX = lastX = x; downY = lastY = y; dragged = false; pinch = 0;
+                if (down != null && down.id == BOX) { if (down.arg >> 4 == 15) host.rest(down.arg & 15); host.redraw(); return; }
                 if (down != null && (down.id == ACT || down.id == KEY)) { int id = down.id, arg = down.arg; if (id == ACT) host.act(arg & 255); else { key(arg); if (typed == null) { zones.clear(); down = null; } } }   // at once: the finger's lift would add delay
+            } else if (down != null && down.id == BOX) { slots(action, x);
             } else if (action == 2) {
                 if (spread > 0) {
                     if (pinch > 0 && mapped()) zoomBy(spread / pinch);
@@ -998,7 +1087,7 @@ final class ThorPanel {
             case FPS: if (!testing()) host.fps(CAPS[a]); break;
             case GEN: host.frameGen(a == 1); break;
             case THEME: store.put("theme", a); break;
-            case TOGGLE: store.put(TOGGLES[a], store.on(TOGGLES[a], a == 0 || a == 5) ? 0 : 1); break;
+            case TOGGLE: store.put(TOGGLES[a], store.on(TOGGLES[a], a == 0 || a == 5 || a == 7) ? 0 : 1); break;
             case ORDER: store.put("pouch", (store.num("pouch", 0) + 1) % ORDERS.length); tab = HOME; break;
             case CLEAR: store.put("dropped", 0); store.clearDeath(); break;
             case PAGE: speedPage = a == 1; scroll[SETTINGS] = 0; break;

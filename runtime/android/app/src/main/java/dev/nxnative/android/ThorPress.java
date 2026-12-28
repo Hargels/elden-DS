@@ -1,44 +1,38 @@
 package dev.nxnative.android;
 
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The second screen's buttons as presses on the gamepad, one after the other: a tap while another is under way waits for its turn. Each wait counts from when the press before it
- * was really made, so a busy moment cannot run two together. No Android classes: ThorScreen calls step and does the waiting.
+ * The second screen's buttons as presses on the gamepad, one at a time. Nothing ever waits its turn: a tap while another is under way is dropped, so nothing happens later than it was
+ * asked for. Each wait counts from when the press before it was really made. No Android classes: ThorScreen calls step and does the waiting.
  */
 final class ThorPress {
     interface Keys { void key(int code, boolean down); }
-    static final int MAX = 5;   // waiting: more than that is not meant any more
-    private static final class Job { int act; int[] steps; }
-    private final ArrayDeque<Job> line = new ArrayDeque<>(); private final List<Integer> held = new ArrayList<>();
-    private Job now; private int at;
+    private final List<Integer> held = new ArrayList<>(); private int act, at; private int[] now;
 
-    /** steps: a key, 1 down or 0 up, and how long to wait after it, again and again. False: too many wait already */
+    /** steps: a key (0: none, only the wait), 1 down or 0 up, and how long to wait after it, again and again. False: another is under way */
     boolean add(int act, int... steps) {
-        if (line.size() >= MAX) return false;
-        Job j = new Job(); j.act = act; j.steps = steps; line.add(j);
+        if (now != null) return false;
+        this.act = act; now = steps; at = 0;
         return true;
     }
-    boolean idle() { return now == null && line.isEmpty(); }
-    /** Whether this button's press is under way or waits */
-    boolean has(int act) { if (now != null && now.act == act) return true; for (Job j : line) if (j.act == act) return true; return false; }
+    boolean idle() { return now == null; }
+    boolean has(int act) { return now != null && this.act == act; }
 
     /** The next key; returns how long to wait before calling again, -1 when all is done */
     long step(Keys k) {
-        if (now == null) { now = line.poll(); at = 0; if (now == null) return -1; }
-        int code = now.steps[at]; boolean down = now.steps[at + 1] == 1; long wait = now.steps[at + 2];
-        k.key(code, down);
-        held.remove((Integer) code); if (down) held.add(code);
-        at += 3; if (at >= now.steps.length) now = null;
+        if (now == null) return -1;
+        if (at >= now.length) { now = null; return -1; }
+        int code = now[at]; boolean down = now[at + 1] == 1; long wait = now[at + 2]; at += 3;
+        if (code != 0) { k.key(code, down); held.remove((Integer) code); if (down) held.add(code); }
         return wait;
     }
     /** Nothing more, and nothing left held */
-    void clear(Keys k) { line.clear(); now = null; for (int c : held) k.key(c, false); held.clear(); }
+    void clear(Keys k) { now = null; for (int c : held) k.key(c, false); held.clear(); }
 
     /** One press */
-    static int[] tap(int code, int hold) { return new int[] {code, 1, hold, code, 0, 70}; }
+    static int[] tap(int code, int hold) { return new int[] {code, 1, hold, code, 0, 40}; }
     /**
      * One pressed while another is held: the pouch, and two-handing. The held one is there well before the other, for the game to have changed what the direction does, and stays
      * well after it, or the game also takes the direction by itself (and changes the item)
