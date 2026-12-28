@@ -6,7 +6,7 @@
 
 A dual-screen mod for the AYN Thor, built on **[Elden Native](https://github.com/0xm3trix/elden-native) by 0xm3trix**. It puts the bottom screen to use while you play Elden Ring. This is an unofficial fork: please report problems with the bottom screen here, not to the original project.
 
-**Beta.** Made for and tried on one AYN Thor Max. Other Thor models and other dual-screen handhelds may work but have not been tried.
+Made for and tried on one AYN Thor Max. Other Thor models and other dual-screen handhelds may work but have not been tried.
 
 **No game files are included.** You need your own copy of Elden Ring Tarnished Edition 1.0.1 for Switch 2 (`.nup`). Please do not ask for one here. The PlayStation 4 edition is not supported by the second screen.
 
