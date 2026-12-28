@@ -70,7 +70,7 @@ final class EldenHome extends LinearLayout {
         panel.bottomMargin = dp(wide ? 12 : Math.min(64, height / 23));
         body.addView(menu, panel);
 
-        TextView title = text("ELDEN NATIVE", 36, 0xfffae6b6);
+        TextView title = text("ELDEN DS", 36, 0xfffae6b6);
         SpannableString heading = new SpannableString(title.getText());
         for (int i : new int[]{0, 6})
             heading.setSpan(new RelativeSizeSpan(1.22f), i, i + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);

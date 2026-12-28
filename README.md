@@ -1,116 +1,62 @@
-<p align="center"><img src="images/elden-native.svg" alt="Elden Native gold sword icon" width="128"></p>
+<p align="center"><img src="images/elden-ds.svg" alt="Elden DS icon: a sword across two screens" width="128"></p>
 
-# Elden Native: dual-screen mod for the AYN Thor
+# Elden DS
 
-> **This is an unofficial fork of [Elden Native by 0xm3trix](https://github.com/0xm3trix/elden-native).** It adds a second screen for dual-screen handhelds. Problems with the bottom screen belong here, not with the original project.
->
-> **[Download the mod](../../releases)** · **[What it does and how to install it](THOR.md)**
+**[Download for Android](../../releases/latest/download/Elden-DS.apk)** · [All releases](../../releases)
 
-Everything below is the original project's own README. Its download links lead to the original app, without the second screen.
+A dual-screen mod for the AYN Thor, built on **[Elden Native](https://github.com/0xm3trix/elden-native) by 0xm3trix**. It puts the bottom screen to use while you play Elden Ring. This is an unofficial fork: please report problems with the bottom screen here, not to the original project.
 
----
+**Beta.** Made for and tried on one AYN Thor Max. Other Thor models and other dual-screen handhelds may work but have not been tried.
 
-# Elden Native
+**No game files are included.** You need your own copy of Elden Ring Tarnished Edition 1.0.1 for Switch 2 (`.nup`). Please do not ask for one here. The PlayStation 4 edition is not supported by the second screen.
 
-**[Download Elden Native for Android](https://github.com/0xm3trix/elden-native/releases/latest/download/Elden-Native.apk)** · [Release notes and checksum](https://github.com/0xm3trix/elden-native/releases/latest)
+## What it does
 
-Play **Elden Ring** on Android using either the **Nintendo Switch 2** or **PlayStation 4** edition, all within a single APK.
+- **Quick slots:** your spell, weapons and items as the game shows them. Tap to use, slide to pick, hold a weapon or spell to block or charge.
+- **Warnings:** an item turns red at the edges on its last use and fully red when it is out. Torrent, spirit ashes and Memory of Grace are crossed out where the game does not allow them.
+- **Live map** with your position, graces and your own pins.
+- **Status:** HP, FP, stamina, runes and dropped runes.
+- **Quests and bosses** checklists, and a notepad.
+- **Stats:** frame rate, temperature and power.
+- **Themes**, and optional cooling settings.
+- **Pictures from your own game:** bars, item pictures and the map are read from your copy, on your device.
 
-Elden Native features on-device game preparation, custom mobile touch controls, widescreen support and configurable performance settings.
+## Install
 
-**The APK does not include any game files. You must provide your own copy of the game.**
+1. Back up your saves if you already use Elden Native.
+2. Download [Elden-DS.apk](../../releases/latest/download/Elden-DS.apk) and install it. It installs beside the original app as **Elden DS**.
+3. Add your `.nup` and let it prepare the game, as in the original app.
+4. Start the game. The bottom screen appears by itself. The first start also copies the menu art out of your game, once; give it a few minutes.
 
-## Supported editions
+To update, use the update check in the app, or install the new APK over the old one. Your pins, notes and copied art stay in the `EldenThor` folder.
 
-| Edition | Status | Game format |
-|---|---|---|
-| Nintendo Switch 2 | Supported | `.nup` |
-| PlayStation 4 | Experimental | `.pkg` or extracted game folder |
+## Good to know
 
-## Before you download
+- Picking an item or spell on the bottom screen writes which slot is selected into the running game's memory. Nothing else is written. Keep a save backup all the same.
+- If tapping an item does the wrong thing, try **Settings > Button that uses items in the game**.
+- If an item is crossed out but should work, hold it for half a second to use it anyway.
+- Do not share the `EldenThor/art` folder: it holds art from your game.
 
-- **Android** — Android 13 or newer.
-- **Processor** — 64-bit ARM processor.
-- **Storage** — Sufficient space for your game files, preparation and shader cache.
+## Reporting a problem
 
-### Nintendo Switch 2
+Say which device you have, which version of the mod, and what you did. A photo of **Settings > Game data** on the bottom screen helps most, and `EldenThor/crash.txt` if it exists.
 
-- Elden Ring Tarnished Edition version **1.0.1**.
-- Title ID `0400F5802371E000`.
-- Approximately 44 GB for the original game file, plus additional storage for preparation.
+## How it was made
 
-### PlayStation 4
+Made with Claude, an AI model by Anthropic, which wrote the code; tried on the device by the owner of this repository. The release APK is the original 0.30 APK with the second screen's code, name and pictures added, not a full build from this source.
 
-- Compatible ARM64 processor with RCpc support.
-- 4 KB memory pages.
-- Your own PS4 game package or extracted game folder.
-- Supported versions are **1.00** (base game) and **1.17** (update). Install the base game before applying the update.
-- Recognized title IDs are `CUSA18581`, `CUSA18723`, `CUSA28527` and `CUSA28863`.
+## Building
 
-> **PS4 support is experimental.** Compatibility, performance and stability may vary between devices.
-
-## Install Elden Native
-
-1. [Download Elden-Native.apk](https://github.com/0xm3trix/elden-native/releases/latest/download/Elden-Native.apk).
-2. Open the APK and allow installation from this source if prompted.
-3. Tap **Install**, then **Open**.
-
-## Add your game
-
-### Nintendo Switch 2
-
-1. Select **Switch 2** on the home screen.
-2. Tap **Add game** and select your `.nup` file.
-3. Tap **Verify and continue** to check for damaged game files, or **Skip**.
-4. Tap **Prepare** and wait for shader preparation to finish.
-5. Tap **Launch Game**.
-
-Keep your `.nup` file in its original location after importing it.
-
-### PlayStation 4
-
-1. Select **PS4** on the home screen.
-2. Select your extracted game folder containing `eboot.bin`, or choose **Install PKG**.
-3. Follow the on-screen preparation instructions.
-4. Once preparation finishes, tap **Launch Game** on the home screen.
-
-## Graphics and performance
-
-Graphics and performance are still being tested and optimized across both editions. Frame rates, visual quality and stability may vary depending on your device.
-
-## Protect your saves
-
-**Back up before uninstalling, clearing app storage, or switching phones.** Those actions can leave you without access to your local save.
-
-### Nintendo Switch 2
-
-1. In the game, choose **System → Quit Game** and wait for the title screen.
-2. On the Elden Native home screen, choose **Saves → Back up saves**. Keep the backup ZIP outside the app’s folder.
-3. On a new phone, install Elden Native and add the same game. Open **Saves → Import save** and select the ZIP. Back up any existing progress on that phone first.
-
-### PlayStation 4
-
-Versions **1.00** and **1.17** use separate saves. A PS4 save backup ZIP includes both versions.
-
-## Quick fixes for Switch 2
-
-- **Black screen or stuck loading?** Open **Performance → Storage → Verify game files**. Keep Elden Native open while it checks the contents of your `.nup`. If it reports damage, copy the original file again and repeat the check. Verification leaves your saves untouched.
-- **The game file disappeared from the list.** Tap **Add game** and select the original `.nup` again. Check that the filename ends in lowercase `.nup`.
-- **Launch Game is unavailable after an update.** Finish shader preparation. Elden Native reuses a complete, compatible shader library.
-- **Prepare fails.** Check free storage and confirm that the game version and title ID match the ones above.
+See [BUILDING.md](BUILDING.md), which comes from the original project. A full build from this source has not been tried.
 
 ## Credits
+
+Built on [Elden Native](https://github.com/0xm3trix/elden-native) by 0xm3trix, under the [MIT license](LICENSE).
 
 - [Banana Native v0.3.54](https://git.eden-emu.dev/Wick3dPhant0m/BananaNative) — Nintendo Switch 2 runtime.
 - [Daedalus](https://github.com/erickmendes22/Elden-Ring-Daedalus-Android) — PlayStation 4 runtime.
 - [MaliBridge](https://github.com/ASEbrahim/MaliBridge) — Experimental Mali GPU compatibility.
+- Second screen: boss names, places and flags from [EROverlay](https://github.com/soarqin/EROverlay) (MIT, Soar Qin); structure notes from [Eldenmuni](https://github.com/Balemuni/Eldenmuni) (MIT, Balemuni) and the [eldenring crate](https://github.com/vswarte/eldenring-rs) (MIT or Apache-2.0); item, weapon and spell tables from [ERDB](https://github.com/EldenRingDatabase/erdb) (MIT); grace flags and item names checked against [The Grand Archives' table](https://github.com/The-Grand-Archives/Elden-Ring-CT-TGA). Fonts: [Cinzel](https://github.com/NDISCOVER/Cinzel) and [EB Garamond](https://github.com/octaviopardo/EBGaramond12) (SIL Open Font License 1.1).
+- `assets/thor/turnip-asterwake.zip`: the Universal v3 Turnip driver from [Asterwake](https://github.com/Link-248/asterwake) 1.3.4, unchanged. Mesa (MIT) with patches by StevenMXZ and others (GPL-3.0); source, build script and [credits](https://github.com/Link-248/asterwake/tree/main/android/tools/thor-turnip/universal) are in that repository.
 
-- Second screen (this fork): boss names, places and flags from [EROverlay](https://github.com/soarqin/EROverlay) (MIT, Soar Qin); structure notes from [Eldenmuni](https://github.com/Balemuni/Eldenmuni) (MIT, Balemuni) and the [eldenring crate](https://github.com/vswarte/eldenring-rs) (MIT or Apache-2.0); item, weapon and spell tables from [ERDB](https://github.com/EldenRingDatabase/erdb) (MIT); grace flags and item names checked against [The Grand Archives' table](https://github.com/The-Grand-Archives/Elden-Ring-CT-TGA). Fonts: [Cinzel](https://github.com/NDISCOVER/Cinzel) and [EB Garamond](https://github.com/octaviopardo/EBGaramond12) (SIL Open Font License 1.1).
-
-- `assets/thor/turnip-asterwake.zip` (this fork): the Universal v3 Turnip driver from [Asterwake](https://github.com/Link-248/asterwake) 1.3.4, unchanged. Mesa (MIT) with patches by StevenMXZ and others (GPL-3.0); source, build script and [credits](https://github.com/Link-248/asterwake/tree/main/android/tools/thor-turnip/universal) are in that repository.
-
-Elden Native is an unofficial project. See the [runtime source](runtime/), [build guide](BUILDING.md), [testing notes](TESTING.md), and [license](LICENSE).
-
-### Experimental Mali support
-
-[MaliBridge by ASEbrahim](https://github.com/ASEbrahim/MaliBridge) provides the optional Vulkan compatibility layer for Arm GPUs. Elden Native adds an Android device-layer adapter. The standalone APK includes the adapted source and notices based on [this revision](https://github.com/ASEbrahim/MaliBridge/tree/98abe0c06eef8c3a3cf42b758af0c60a2da0ffd4) in `assets/MaliBridge-source.zip` (GPL-3.0-or-later). Device compatibility is still being tested.
+Elden DS is an unofficial fan project. Elden Ring belongs to FromSoftware and Bandai Namco. This project is not connected to them, to Nintendo, to AYN or to the original Elden Native project.
