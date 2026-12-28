@@ -86,7 +86,7 @@ final class ThorPanel {
     private static final int M = 54, TOP = 108, TABS_TALL = 116, FOOT = 24;
     private static final int RED = 0xFFF08A7C;
     Typeface title = Typeface.DEFAULT_BOLD, body = Typeface.DEFAULT;   // the bundled ones, once ThorScreen has loaded them
-    final ThorStats stats = new ThorStats();
+    final ThorStats stats = new ThorStats(); final ThorStock stock = new ThorStock(); ThorPress press;
     private boolean plain, keys, measuring; private int edge;
     private final Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG);
     private Bitmap paper; private int paperTheme = -1; private final HashMap<Long, Bitmap> marks = new HashMap<>();
@@ -225,7 +225,7 @@ final class ThorPanel {
     private static final int TAB = 1, OFF = 2, ACT = 3, EDIT = 4, SLOTS = 5, ADD = 6, PICK = 7, RENAME = 8, LEFT = 9, RIGHT = 10, DELETE = 11, DONE = 12, ZOOM = 13, FOLLOW = 14, PIN = 15,
             PICTURE = 16, UNPIN = 17, SIDE = 18, QUEST = 19, STEP = 20, REGION = 21, BOSS = 22, GFX = 23, FPS = 24, GEN = 25, THEME = 26, TOGGLE = 27, NOTE = 28, NOTENEW = 29, NOTEDEL = 30,
             KEY = 31, MAPAREA = 32, ORDER = 33, FITOFF = 34, REFIT = 35, CLEAR = 36, PAGE = 37, TEST = 38, OPTION = 39, DRIVER = 40, THREADS = 41, LIGHTER = 42, COOL = 43, COOLTEST = 44;
-    private static final String[] TOGGLES = {"notes", "large", "hidebosses", "slim", "hidemap", "gamebars"};
+    private static final String[] TOGGLES = {"notes", "large", "hidebosses", "slim", "hidemap", "gamebars", "slowpouch"};
 
     void draw(Canvas canvas, long now) {
         synchronized (store) {
@@ -340,7 +340,9 @@ final class ThorPanel {
     static String commas(int n) { return String.format(Locale.US, "%,d", n); }
 
     private int slotItem(int act) {
-        if (act < POUCH || act > POUCH + 3 || slots == null) return -1;
+        if (slots == null) return -1;
+        if (act == 2 || act == 8) { for (int i = 0; i < 10; i++) if (slots[i] != 0) return slots[i]; return -1; }   // the first quick item
+        if (act < POUCH || act > POUCH + 3) return -1;
         int[] order = ORDERS[Math.abs(store.num("pouch", 0)) % ORDERS.length];
         return slots[10 + order[act - POUCH]];
     }
@@ -391,7 +393,7 @@ final class ThorPanel {
         float gap = 12, wide = (w - 2 * M - gap * (cols - 1)) / cols, tall = Math.min(212, (end - y - 14 - gap * (rows - 1)) / rows);
         for (int i = 0; i < n; i++) {
             float l = M + i % cols * (wide + gap), t = y + i / cols * (tall + gap);
-            if (i == store.buttons.size()) { action(l, t, l + wide, t + tall, "Add", "A new button", ThorIcons.PLUS, c[4], 0, -1, ADD, 0); continue; }
+            if (i == store.buttons.size()) { action(l, t, l + wide, t + tall, "Add", "A new button", ThorIcons.PLUS, c[4], 0, -1, 0, false, ADD, 0); continue; }
             ThorStore.Button b = store.buttons.get(i);
             boolean own = !b.name.isEmpty();
             int id = slotItem(b.act), which = ACT_ICONS[b.act], ink = c[4], count = -1; String sub = own ? ACTS[b.act] : "";
@@ -402,15 +404,24 @@ final class ThorPanel {
                 else if (in.startsWith("Flask")) { which = ThorIcons.FLASK; ink = in.contains("Crimson") ? CRIMSON : in.contains("Cerulean") ? CERULEAN : c[4]; }
                 else if (in.contains("Steed Whistle")) { which = ThorIcons.HORSE; ink = TEAL; }
             } else if (b.act == 3 || b.act == 11) ink = CERULEAN;
-            action(l, t, l + wide, t + tall, own ? b.name : ACTS[b.act], sub, which, ink, id == 0 ? c[6] : ink, count, editing ? SLOTS : ACT, editing ? i : i << 8 | b.act);
+            int left = editing ? ThorStock.FINE : stock.left(id, counts);
+            if (left == ThorStock.OUT && ThorStock.flask(id)) count = 0;
+            boolean low = !editing && left != ThorStock.OUT && which == ThorIcons.FLASK && ink == CRIMSON && status != null && status.hp > 0 && status.maxHp > 0 && status.hp * 10 < status.maxHp * 3;
+            action(l, t, l + wide, t + tall, own ? b.name : ACTS[b.act], sub, which, ink, id == 0 ? c[6] : ink, count, left, low, editing ? SLOTS : ACT, editing ? i : i << 8 | b.act);
         }
     }
 
     /** One of the player's buttons: its icon in a slot, its name, what it holds */
-    private void action(float l, float t, float r, float b, String name, String sub, int which, int ink, int glow, int count, int id, int arg) {
-        boolean p = held(id, arg); float tall = b - t, side = Math.min(96, tall - 30), mid = (t + b) / 2, x = l + 18 + side / 2;
-        card(l, t, r, b, p ? c[4] : edge, p ? c[2] : c[1], true);
-        icon(which, x, mid, side, ink, SLOT, mix(glow == 0 ? c[4] : glow, 0xFF000000, 0.27f));
+    private void action(float l, float t, float r, float b, String name, String sub, int which, int ink, int glow, int count, int left, boolean low, int id, int arg) {
+        boolean p = held(id, arg) || id == ACT && press != null && press.has(arg & 255); float tall = b - t, side = Math.min(96, tall - 30), mid = (t + b) / 2, x = l + 18 + side / 2;
+        boolean out = left == ThorStock.OUT; int soft = c[6];
+        if (out) { card(l, t, r, b, p ? 0xFFFFFFFF : 0xFFFF6A5C, p ? 0xFFC22A20 : 0xFF961A14, false); ink = 0xFFFFFFFF; glow = 0xFFFF2A1C; soft = 0xFFFFD9D3; }   // nothing left: red all over
+        else {
+            card(l, t, r, b, p ? c[4] : low ? 0xFFFFE9A8 : left == ThorStock.LAST ? 0xFFE8483C : edge, p ? c[2] : c[1], true);
+            if (left == ThorStock.LAST) vignette(l + 2, t + 2, r - 2, b - 2);
+            if (low) for (int i = 0; i < 2; i++) { float d = 2 + i * 3; int w0 = i == 0 ? 0xFFFFE9A8 : 0xFFB08E45; rect(l + d, t + d, r - d, t + d + 3, 0, w0); rect(l + d, b - d - 3, r - d, b - d, 0, w0); rect(l + d, t + d, l + d + 3, b - d, 0, w0); rect(r - d - 3, t + d, r - d, b - d, 0, w0); }
+        }
+        icon(which, x, mid, side, ink, SLOT, mix(glow == 0 ? c[4] : glow, 0xFF000000, out ? 0.5f : 0.27f));
         if (count >= 0) write(String.valueOf(count), x + side / 2 - 6, mid + side / 2 - 6, 30, c[5], 2, true, 0);
         float at = l + side + 34, room = r - at - 14;
         if (sub.isEmpty()) write(name, at, mid + 11, 31, c[5], 0, true, room);
@@ -418,10 +429,22 @@ final class ThorPanel {
             face(27, false);
             int cut = text.measureText(sub) > room && tall > 128 ? sub.lastIndexOf(' ', Math.max(1, sub.length() * 2 / 3)) : -1;   // two lines where there is room
             write(name, at, mid - (cut > 0 ? 18 : 3), 31, c[5], 0, true, room);
-            write(cut > 0 ? sub.substring(0, cut) : sub, at, mid + (cut > 0 ? 17 : 32), 27, c[6], 0, false, room);
-            if (cut > 0) write(sub.substring(cut + 1), at, mid + 49, 27, c[6], 0, false, room);
+            write(cut > 0 ? sub.substring(0, cut) : sub, at, mid + (cut > 0 ? 17 : 32), 27, soft, 0, false, room);
+            if (cut > 0) write(sub.substring(cut + 1), at, mid + 49, 27, soft, 0, false, room);
         }
         zone(l, t, r, b, id, arg);
+    }
+
+    /** Red closing in from the sides: one is left. Drawn once per size */
+    private void vignette(float l, float t, float r, float b) {
+        int pw = Math.max(4, Math.round((r - l) * u)), ph = Math.max(4, Math.round((b - t) * u)); long key = 7L << 60 | (long) pw << 20 | ph;
+        Bitmap m = marks.get(key);
+        if (m == null) {
+            m = Bitmap.createBitmap(pw, ph, Bitmap.Config.ARGB_8888); Canvas k = new Canvas(m); k.scale(pw / 100f, ph / 100f);
+            fill.setColor(0xFFFFFFFF); fill.setShader(new RadialGradient(50, 50, 72, new int[] {0x00E0281C, 0x10E0281C, 0xE6E0281C}, new float[] {0, 0.42f, 1}, Shader.TileMode.CLAMP));
+            box.set(0, 0, 100, 100); k.drawRect(box, fill); fill.setShader(null); marks.put(key, m);
+        }
+        box.set(l, t, r, b); g.drawBitmap(m, null, box, image);
     }
 
     private void edit(float end) {
@@ -686,7 +709,7 @@ final class ThorPanel {
         y = head("Theme", y);
         y = choices(THEMES, THEME, store.num("theme", 0), y, 3);
         y = head("Second screen", y);
-        String[] s = {"Notes page", "Larger text", "Hide names of bosses you have not beaten", "Smaller status, bigger buttons", "Hide map areas I have not walked through", "Bars and rune icons from the game"}; boolean[] or = {true, false, false, false, false, true};
+        String[] s = {"Notes page", "Larger text", "Hide names of bosses you have not beaten", "Smaller status, bigger buttons", "Hide map areas I have not walked through", "Bars and rune icons from the game", "Slower pouch buttons, if one also swaps your item"}; boolean[] or = {true, false, false, false, false, true, false};
         for (int i = 0; i < s.length; i++) y = tick(y, s[i], null, store.on(TOGGLES[i], or[i]), TOGGLE, i, TOP, end);
         y += 10;
         button(M, y, w - M, y + 78, "Wrong pouch names? Tap to shuffle", null, ORDER, 0, false); y += 90;
@@ -882,6 +905,17 @@ final class ThorPanel {
 
     private Zone hit(float x, float y) { for (int i = zones.size() - 1; i >= 0; i--) { Zone z = zones.get(i); if (x >= z.l && x < z.r && y >= z.t && y < z.b) return z; } return null; }
     private boolean mapped() { return tab == MAP && typed == null; }
+
+    /** Another finger down while one is held: a button of the player's is pressed all the same. False: not on one */
+    boolean also(float px, float py) {
+        synchronized (store) {
+            if (dim || tab != HOME || editing || typed != null) return false;
+            Zone z = hit(px / u, py / u);
+            if (z == null || z.id != ACT) return false;
+            host.act(z.arg & 255); host.redraw();
+            return true;
+        }
+    }
 
     /** action 0 down, 1 up, 2 move, 3 cancel; a second finger's distance in pixels, 0 without one */
     void touch(int action, float px, float py, float spread) {

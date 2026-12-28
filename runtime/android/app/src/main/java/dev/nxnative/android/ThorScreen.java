@@ -43,7 +43,7 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
     private ThorStore store; private ThorPanel panel;
     private Handler work; private HandlerThread thread;
     private Activity game; private Presentation window; private View view; private DisplayManager displays;
-    private long begun, busyUntil; private boolean refused; private volatile boolean open;
+    private long begun; private boolean refused; private volatile boolean open;
     private File logs;
 
     static void install(Application app) { ThorDriver.early(app); app.registerActivityLifecycleCallbacks(new ThorScreen()); }
@@ -70,7 +70,7 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
             store.guide(a.getAssets().open("thor/quests.txt"), a.getAssets().open("thor/bosses.tsv"), a.getAssets().open("thor/graces.txt"), a.getAssets().open("thor/items.tsv"));
         } catch (IOException | RuntimeException e) { note("second screen: guide lists: " + e); }
         store.load();
-        panel = new ThorPanel(store, this);
+        panel = new ThorPanel(store, this); panel.press = press; panel.stock.even = store.on("evenflasks", false);
         try { panel.title = android.graphics.Typeface.createFromAsset(a.getAssets(), "thor/thor-title.ttf"); panel.body = android.graphics.Typeface.createFromAsset(a.getAssets(), "thor/thor-text.ttf"); }
         catch (RuntimeException e) { note("second screen: fonts: " + e); }   // the system's own then
         panel.speed = speed = new ThorSpeed(this);
@@ -144,6 +144,7 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
     private void close() {
         if (speed != null && speed.running()) speed.stop("Stopped: the game left the screen");
         if (cool != null && cool.running()) cool.stop("Stopped: the game left the screen");
+        ui.removeCallbacks(presser); press.clear(keys); pressing = false;
         Presentation p = window; window = null; view = null; open = false;
         if (p != null) try { p.dismiss(); } catch (RuntimeException e) { note("second screen: " + e); }
     }
@@ -235,7 +236,7 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
         @Override public void run() {
             if (window == null || game == null) return;
             boolean marks = f != panel.flags;
-            panel.status = s; panel.place = p; panel.flags = f; panel.slots = q; panel.counts = c; panel.heading = h; panel.moved = m;
+            panel.status = s; panel.place = p; panel.flags = f; panel.slots = q; if (c != panel.counts && panel.stock.see(c)) store.put("evenflasks", panel.stock.even ? 1 : 0); panel.counts = c; panel.heading = h; panel.moved = m;
             long now = SystemClock.uptimeMillis();
             boolean draw = changed && (panel.tab == ThorPanel.HOME || panel.tab == ThorPanel.MAP) || marks && panel.tab == ThorPanel.QUESTS || say != null || panel.noticeUntil > 0 && now >= panel.noticeUntil;
             if (draw && now >= panel.noticeUntil) panel.noticeUntil = 0;
@@ -592,43 +593,48 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
         try { for (int id : InputDevice.getDeviceIds()) if (Native.devicePlayer(id) == 0) return id; } catch (UnsatisfiedLinkError e) { /* not started */ }
         return -1;
     }
-    private final class Key implements Runnable {
-        final int pad, code; final boolean down;
-        Key(int pad, int code, boolean down) { this.pad = pad; this.code = code; this.down = down; }
-        @Override public void run() { Native.key(pad, code, down); }
+    private final ThorPress press = new ThorPress(); private boolean pressing; private int player = -1;
+    private final ThorPress.Keys keys = new ThorPress.Keys() {
+        @Override public void key(int code, boolean down) { try { Native.key(player, code, down); } catch (UnsatisfiedLinkError e) { /* not started */ } }
+    };
+    private final Runnable presser = new Runnable() {
+        @Override public void run() {
+            long wait = press.step(keys); pressing = wait >= 0;
+            if (pressing) ui.postDelayed(this, wait);
+            if (panel.tab == ThorPanel.HOME && !panel.dim) redraw();
+        }
+    };
+    private void line(int act, int[] steps) {
+        if (press.add(act, steps) && !pressing) { pressing = true; presser.run(); }
     }
-    private void press(int pad, int code, int at, int hold) {
-        ui.postDelayed(new Key(pad, code, true), at);
-        ui.postDelayed(new Key(pad, code, false), at + hold);
-        busyUntil = Math.max(busyUntil, SystemClock.uptimeMillis() + at + hold + 60);
-    }
-    private void withTop(int pad, int code) { press(pad, KeyEvent.KEYCODE_BUTTON_Y, 0, 420); press(pad, code, 170, 150); }   // the top face button held, another pressed
+    private void tap(int act, int code, int hold) { line(act, ThorPress.tap(code, hold)); }
+    private void withTop(int act, int code) { line(act, ThorPress.with(KeyEvent.KEYCODE_BUTTON_Y, code, store.on("slowpouch", false))); }
 
     @Override public void act(int what) {
-        if (SystemClock.uptimeMillis() < busyUntil) return;   // one action at a time
         int p = pad();
         if (p == -1) { note("second screen: no gamepad is player 1 yet"); return; }
+        player = p;
         switch (what) {   // ThorPanel.ACTS
-            case 0: press(p, KeyEvent.KEYCODE_BUTTON_SELECT, 0, 120); break;
-            case 1: press(p, KeyEvent.KEYCODE_BUTTON_START, 0, 120); break;
-            case 2: press(p, KeyEvent.KEYCODE_DPAD_DOWN, 0, 900); break;    // held: back to the first quick item
-            case 3: press(p, KeyEvent.KEYCODE_DPAD_UP, 0, 900); break;      // held: back to the first memorized spell
-            case 4: withTop(p, KeyEvent.KEYCODE_DPAD_UP); break;
-            case 5: withTop(p, KeyEvent.KEYCODE_DPAD_RIGHT); break;
-            case 6: withTop(p, KeyEvent.KEYCODE_DPAD_DOWN); break;
-            case 7: withTop(p, KeyEvent.KEYCODE_DPAD_LEFT); break;
-            case 8: press(p, KeyEvent.KEYCODE_DPAD_DOWN, 0, 900); press(p, KeyEvent.KEYCODE_BUTTON_X, 1000, 120); break;
-            case 9: press(p, KeyEvent.KEYCODE_BUTTON_X, 0, 120); break;
-            case 10: press(p, KeyEvent.KEYCODE_DPAD_DOWN, 0, 110); break;
-            case 11: press(p, KeyEvent.KEYCODE_DPAD_UP, 0, 110); break;
-            case 12: press(p, KeyEvent.KEYCODE_DPAD_RIGHT, 0, 110); break;
-            case 13: press(p, KeyEvent.KEYCODE_DPAD_LEFT, 0, 110); break;
-            case 14: withTop(p, KeyEvent.KEYCODE_BUTTON_R1); break;
-            case 15: withTop(p, KeyEvent.KEYCODE_BUTTON_L1); break;
-            case 16: press(p, KeyEvent.KEYCODE_BUTTON_THUMBL, 0, 110); break;
-            case 17: press(p, KeyEvent.KEYCODE_BUTTON_THUMBR, 0, 110); break;
-            case 18: press(p, KeyEvent.KEYCODE_BUTTON_L2, 0, 140); break;
-            case 19: press(p, KeyEvent.KEYCODE_BUTTON_A, 0, 110); break;
+            case 0: tap(what, KeyEvent.KEYCODE_BUTTON_SELECT, 120); break;
+            case 1: tap(what, KeyEvent.KEYCODE_BUTTON_START, 120); break;
+            case 2: tap(what, KeyEvent.KEYCODE_DPAD_DOWN, 900); break;    // held: back to the first quick item
+            case 3: tap(what, KeyEvent.KEYCODE_DPAD_UP, 900); break;      // held: back to the first memorized spell
+            case 4: withTop(what, KeyEvent.KEYCODE_DPAD_UP); break;
+            case 5: withTop(what, KeyEvent.KEYCODE_DPAD_RIGHT); break;
+            case 6: withTop(what, KeyEvent.KEYCODE_DPAD_DOWN); break;
+            case 7: withTop(what, KeyEvent.KEYCODE_DPAD_LEFT); break;
+            case 8: line(what, new int[] {KeyEvent.KEYCODE_DPAD_DOWN, 1, 900, KeyEvent.KEYCODE_DPAD_DOWN, 0, 110, KeyEvent.KEYCODE_BUTTON_X, 1, 120, KeyEvent.KEYCODE_BUTTON_X, 0, 70}); break;
+            case 9: tap(what, KeyEvent.KEYCODE_BUTTON_X, 120); break;
+            case 10: tap(what, KeyEvent.KEYCODE_DPAD_DOWN, 110); break;
+            case 11: tap(what, KeyEvent.KEYCODE_DPAD_UP, 110); break;
+            case 12: tap(what, KeyEvent.KEYCODE_DPAD_RIGHT, 110); break;
+            case 13: tap(what, KeyEvent.KEYCODE_DPAD_LEFT, 110); break;
+            case 14: withTop(what, KeyEvent.KEYCODE_BUTTON_R1); break;
+            case 15: withTop(what, KeyEvent.KEYCODE_BUTTON_L1); break;
+            case 16: tap(what, KeyEvent.KEYCODE_BUTTON_THUMBL, 110); break;
+            case 17: tap(what, KeyEvent.KEYCODE_BUTTON_THUMBR, 110); break;
+            case 18: tap(what, KeyEvent.KEYCODE_BUTTON_L2, 140); break;
+            case 19: tap(what, KeyEvent.KEYCODE_BUTTON_A, 110); break;
             default: break;
         }
     }
@@ -641,6 +647,7 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
             int a = e.getActionMasked();
             float spread = e.getPointerCount() > 1 ? (float) Math.hypot(e.getX(0) - e.getX(1), e.getY(0) - e.getY(1)) : 0;
             if (a == MotionEvent.ACTION_DOWN) panel.touch(0, e.getX(), e.getY(), 0);
+            else if (a == MotionEvent.ACTION_POINTER_DOWN && panel.also(e.getX(e.getActionIndex()), e.getY(e.getActionIndex()))) return true;   // a second thumb on another button
             else if (a == MotionEvent.ACTION_UP) panel.touch(1, e.getX(), e.getY(), 0);
             else if (a == MotionEvent.ACTION_CANCEL) panel.touch(3, e.getX(), e.getY(), 0);
             else if (a == MotionEvent.ACTION_MOVE) panel.touch(2, e.getX(), e.getY(), spread);
