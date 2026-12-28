@@ -222,12 +222,12 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
         if (s != null && slots != null) {   // what is in hand changes with every press of an arrow: each time
             if (gear == null) {
                 gear = new ThorGear(memory); String at = store.get("item-at", "");   // learned in an earlier run
-                if (at.indexOf(',') > 0) try { gear.pick = Integer.parseInt(at.substring(0, at.indexOf(','))); gear.spot = Integer.parseInt(at.substring(at.indexOf(',') + 1)); gear.learned = true; } catch (NumberFormatException e) { gear.spot = -1; }
+String[] q = at.split(","); if (q.length == 3) try { gear.pick = Integer.parseInt(q[0]); gear.plus = Integer.parseInt(q[2]); gear.spot = Integer.parseInt(q[1]); gear.learned = true; } catch (NumberFormatException e) { gear.spot = -1; }
             }
             gear.base = data.base; list = data.listAt();
             ThorGear.Now n = gear.now(slots, list);
             if (n != null && !n.equals(inHand)) { inHand = n; changed = true; }
-            if (gear.learned && store.get("item-at", "").isEmpty()) { store.put("item-at", gear.pick + "," + gear.spot); note("second screen: learned: " + gear.where()); }
+            if (gear.learned && store.get("item-at", "").isEmpty()) { store.put("item-at", gear.pick + "," + gear.spot + "," + gear.plus); note("second screen: learned: " + gear.where()); }
             if (!gear.problem.equals(gearWas) && t > 25) {
                 panel.gearWords = gear.problem.isEmpty() ? null : gear.brief(slots, list);
                 gearWas = gear.problem; note("second screen: in hand: " + gear.where());
@@ -651,7 +651,7 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
     private static int hand(int box) { return box == ThorGear.LEFT ? KeyEvent.KEYCODE_BUTTON_L1 : KeyEvent.KEYCODE_BUTTON_R1; }
     private boolean choose(int box, int place) {
         if (picker == null) picker = new ThorGear(memory);
-        picker.base = data.base; if (gear != null) { picker.pick = gear.pick; picker.spot = gear.spot; picker.learned = gear.learned; }
+        picker.base = data.base; if (gear != null) { picker.pick = gear.pick; picker.spot = gear.spot; picker.plus = gear.plus; picker.learned = gear.learned; }
         if (picker.choose(box, place, panel.slots, list)) return true;
         note("second screen: not chosen: " + picker.where()); return false;
     }
@@ -664,28 +664,33 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
         if (h == 0) { panel.say("Hold a staff or seal to cast", SystemClock.uptimeMillis()); redraw(); return 0; }
         return hand(h);
     }
-    // finding the chosen item by trying, once: five presses of "next item", with a look before and after each
+    // finding the chosen item by trying, once: a first press only wakes the game's own display when that is hidden; then five that count, with a look before and after each
     private ThorGear finder; private int tries; private int[] trySlots;
+    private final Runnable down = new Runnable() { @Override public void run() { int p = pad(); if (p != -1 && press.idle()) { player = p; tap(WHEEL, KeyEvent.KEYCODE_DPAD_DOWN, 90); } } };
     private final Runnable find = new Runnable() {
         @Override public void run() {   // on the data thread
             try {
                 if (finder == null || window == null) { finish(false); return; }
-                if (tries == 0) { finder.base = data.base; if (!finder.begin(trySlots)) { finish(false); return; } }
-                else if (finder.look(trySlots, tries % 2 == 0) == 0) { finish(false); return; }   // even: a press came before
-                if (tries == 10) { finish(finder.end()); return; }
-                if (tries % 2 == 1) ui.post(new Runnable() { @Override public void run() { int p = pad(); if (p != -1 && press.idle()) { player = p; tap(WHEEL, KeyEvent.KEYCODE_DPAD_DOWN, 90); } } });
-                tries++; work.postDelayed(this, 550);
+                int t = tries++;
+                if (t == 0) { ui.post(down); work.postDelayed(this, 900); return; }
+                if (t == 1) { finder.base = data.base; if (!finder.begin(trySlots)) { finish(false); return; } }
+                else if (!finder.look(t % 2 == 1)) { finish(false); return; }   // odd: a press came before
+                if (t == 11) { finish(finder.end(trySlots)); return; }
+                if (t % 2 == 0) { ui.post(down); panel.found = t / 2; ui.post(paint); }
+                work.postDelayed(this, t % 2 == 0 ? 600 : 300);
             } catch (RuntimeException e) { note("second screen: find: " + e); finish(false); }
         }
     };
+    private final Runnable paint = new Runnable() { @Override public void run() { redraw(); } };
     private void finish(final boolean ok) {
-        if (ok && gear != null) { gear.pick = finder.pick; gear.spot = finder.spot; gear.learned = true; } else if (finder != null) note("second screen: the chosen item was not found, look " + tries);
+        if (ok && gear != null) { gear.pick = finder.pick; gear.spot = finder.spot; gear.plus = finder.plus; gear.learned = true; }
+        else if (finder != null) { note("second screen: the chosen item was not found, look " + tries + finder.problem); if (finder.seen != null) { panel.tryWords = finder.seen; for (String s : finder.seen) note("   " + s); } }
         finder = null;
-        ui.post(new Runnable() { @Override public void run() { panel.finding = false; panel.say(ok ? "Found your items" : "Not found. Stand still, with no menu open, and try again", SystemClock.uptimeMillis()); redraw(); } });
+        ui.post(new Runnable() { @Override public void run() { panel.finding = false; panel.say(ok ? "Found your items" : "Not found. A photo of Settings, Game data shows why", SystemClock.uptimeMillis()); redraw(); } });
     }
     @Override public void learn() {
         if (panel.finding || panel.slots == null || work == null || data.base == 0 || !press.idle()) return;
-        panel.finding = true; tries = 0; trySlots = panel.slots.clone(); finder = new ThorGear(memory); work.post(find); redraw();
+        panel.finding = true; panel.found = 0; tries = 0; trySlots = panel.slots.clone(); finder = new ThorGear(memory); work.post(find); redraw();
     }
     @Override public void use(int box, int place) {
         int p = pad(); long now = SystemClock.uptimeMillis();

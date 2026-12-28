@@ -9,7 +9,7 @@ import java.util.Locale;
  * the arrows are pressed (as PC mods do); nothing else in the game is ever written, and only after the structures round it were recognized again. The layout is the PC game's as the
  * eldenring crate documents it (MIT or Apache-2.0), held against the quick items, which are already found here, and used only when all fits. One thread per object.
  */
-final class ThorGear {
+class ThorGear {
     static final int SPELL = 0, LEFT = 1, RIGHT = 2, ITEM = 3, UNARMED = 110000;
     static final class Now {
         final int[] spells = new int[14], items = new int[10], weapons = new int[6];   // weapons: left and right by turns
@@ -35,7 +35,7 @@ final class ThorGear {
     private final String path; private RandomAccessFile mem; long base;
     private int magic = -1, hands = -1;   // in the player's data: the pointer to the spells, the way the weapons are held
     /** Where the chosen quick item's place is: in the player's data, or in an object it points to from pick; learned: known only from how it changed */
-    volatile int pick = -1, spot = -1; volatile boolean learned;
+    volatile int pick = -1, spot = -1, plus; volatile boolean learned;   // plus: what its first place is called there, 0 as a rule
     String problem = "";
 
     ThorGear(String path) { this.path = path; }
@@ -51,8 +51,9 @@ final class ThorGear {
     /** Ten {handle, place}, then the pouch, a rune and two pointers: each handle names the item the list of quick items has there. The chosen one's place follows; -2 when it is not that */
     private static int items(byte[] b, int o, int[] slots) {
         if (o < 0 || o + 0x9C > b.length) return -2;
-        int n = 0;
-        for (int i = 0; i < 10; i++) if (slots[i] != 0) { int h = i32(b, o + 8 * i); if (h >>> 28 == 0 || !same(h & 0x0FFFFFFF, slots[i])) return -2; n++; }
+        int n = 0, off = 0;
+        for (int i = 0; i < 10; i++) if (slots[i] != 0) { int h = i32(b, o + 8 * i); if (h >>> 28 == 0 || !same(h & 0x0FFFFFFF, slots[i])) off++; else n++; }
+        if (off > 0 && (n < 2 || off > n)) return -2;   // some kinds of items may have handles of another kind
         int at = i32(b, o + 0x98);
         return n > 0 && at >= -1 && at < 10 && (at < 0 || slots[at] != 0) ? at : -2;
     }
@@ -60,7 +61,7 @@ final class ThorGear {
     /** The place of the chosen quick item, -2 when not known */
     private int chosen(byte[] b, long g, int[] slots, int list) throws IOException {
         if (spot >= 0) {
-            int v = i32(read(where(g), 4), 0);
+            int v = i32(read(where(g), 4), 0) - plus;
             if (v >= -1 && v < 10 && (v < 0 || slots[v] != 0)) {
                 if (learned) return v;
                 int o = spot - 0x98; byte[] m = pick < 0 ? b : read(pointer(g + pick), 0x180);
@@ -68,60 +69,69 @@ final class ThorGear {
             } else if (learned) return -2;   // between two items for a moment
             if (!learned) spot = -1;
         }
-        for (int k = -1; k * 4 < LEN; k++) { int o = k < 0 ? list - 0x110 - FROM : k * 4, v = items(b, o, slots); if (v > -2) { pick = -1; spot = o + FROM + 0x98; return v; } }
+        for (int k = -1; k * 4 < LEN; k++) { int o = k < 0 ? list - 0x110 - FROM : k * 4, v = items(b, o, slots); if (v > -2) { pick = -1; plus = 0; spot = o + FROM + 0x98; return v; } }
         for (int p = 0; p + 8 <= LEN; p += 8) {
             long at = i64(b, p); if (at < 0x10000 || at >= 1L << 48 || (at & 7) != 0) continue;
             byte[] m; try { m = read(at, 0x180); } catch (IOException e) { continue; }
-            for (int o = 0; o + 0x9C <= m.length; o += 4) { int v = items(m, o, slots); if (v > -2) { pick = p + FROM; spot = o + 0x98; return v; } }
+            for (int o = 0; o + 0x9C <= m.length; o += 4) { int v = items(m, o, slots); if (v > -2) { pick = p + FROM; plus = 0; spot = o + 0x98; return v; } }
         }
         return -2;
     }
 
-    // ---- by trying: "next item" is pressed a few times, and the one number that names the next filled place after each press and stays still between them is the choice ----
+    // ---- by trying: "next item" is pressed a few times, and the one number that went through the filled places in their order, and stood still between the presses, is the choice ----
 
-    private static final int WIDE = 0x1400, NEAR = 0x100, GONE = -9;
-    private int[] from, was; private long[] object; private int right;
-    /** Before the first press */
+    private static final int WIDE = 0x1400, NEAR = 0x200;
+    private int[] from; private long[] object; private int[][] shots; private boolean[] out; private int taken; String[] seen;
+    /** Before the first press that counts */
     boolean begin(int[] slots) {
-        from = null; right = 0; int n = 0; for (int i = 0; i < 10; i++) if (slots[i] != 0) n++;
+        from = null; taken = 0; seen = null; int n = 0; for (int i = 0; i < 10; i++) if (slots[i] != 0) n++;
         if (n < 2) return false;   // one alone never moves
         try {
             long g = pointer(pointer(base + GAME) + 8); byte[] b = read(g, WIDE); java.util.ArrayList<Integer> p = new java.util.ArrayList<>(); p.add(-1);
             for (int o = 0; o + 8 <= WIDE && p.size() < 240; o += 8) { long at = i64(b, o); if (at >= 0x10000 && at < 1L << 48 && (at & 7) == 0) p.add(o); }
-            from = new int[p.size()]; object = new long[from.length]; was = new int[WIDE / 4 + from.length * NEAR / 4];
-            for (int k = 0, w = 0; k < from.length; k++) {
-                from[k] = p.get(k); byte[] m = b; int len = WIDE;
-                if (k > 0) { len = NEAR; object[k] = i64(b, from[k]); try { m = read(object[k], NEAR); } catch (IOException e) { m = null; } }
-                for (int o = 0; o < len; o += 4, w++) { int v = m == null ? GONE : i32(m, o); was[w] = v < 0 || v > 9 || slots[v] == 0 ? GONE : v; }
-            }
+            from = new int[p.size()]; object = new long[from.length]; for (int k = 0; k < from.length; k++) { from[k] = p.get(k); if (k > 0) object[k] = i64(b, from[k]); }
+            shots = new int[6][]; out = new boolean[WIDE / 4 + from.length * NEAR / 4]; shots[taken++] = shot();
             return true;
         } catch (IOException | RuntimeException e) { problem = " " + e; from = null; return false; }
     }
-    /** After a press, or (pressed false) after as long without one: what did not behave is out. How many are left */
-    int look(int[] slots, boolean pressed) {
-        if (from == null) return 0;
-        int left = 0;
-        try {
-            long g = pointer(pointer(base + GAME) + 8); byte[] b = read(g, WIDE);
-            for (int k = 0, w = 0; k < from.length; k++) {
-                byte[] m = b; int len = WIDE;
-                if (k > 0) { len = NEAR; if (i64(b, from[k]) != object[k]) m = null; else try { m = read(object[k], NEAR); } catch (IOException e) { m = null; } }
-                for (int o = 0; o < len; o += 4, w++) {
-                    if (was[w] == GONE) continue;
-                    int v = m == null ? GONE : i32(m, o), due = was[w];
-                    if (pressed) do due = (due + 1) % 10; while (slots[due] == 0);
-                    if (v == due) { was[w] = v; left++; } else was[w] = GONE;
-                }
-            }
-            if (pressed) right++;
-        } catch (IOException | RuntimeException e) { problem = " " + e; from = null; return 0; }
-        return left;
+    private int[] shot() throws IOException {
+        long g = pointer(pointer(base + GAME) + 8); byte[] b = read(g, WIDE); int[] v = new int[out.length];
+        for (int k = 0, w = 0; k < from.length; k++) {
+            byte[] m = b; int len = WIDE;
+            if (k > 0) { len = NEAR; if (i64(b, from[k]) != object[k]) m = null; else try { m = read(object[k], NEAR); } catch (IOException e) { m = null; } }
+            for (int o = 0; o < len; o += 4, w++) if (m == null) out[w] = true; else v[w] = i32(m, o);
+        }
+        return v;
     }
-    /** Takes what is left after enough presses: copies of the choice may be several, the one nearest the player's data is used */
-    boolean end() {
-        boolean ok = false;
-        if (from != null && right >= 4) for (int k = 0, w = 0; k < from.length && !ok; k++) for (int o = 0; o < (k == 0 ? WIDE : NEAR); o += 4, w++) if (was[w] != GONE) { pick = from[k]; spot = o; learned = true; ok = true; break; }
-        from = null; return ok;
+    /** After a press, or (pressed false) a while later without one: what moved then is out */
+    boolean look(boolean pressed) {
+        if (from == null) return false;
+        try {
+            int[] v = shot();
+            if (pressed) { if (taken < shots.length) shots[taken++] = v; } else { int[] w = shots[taken - 1]; for (int i = 0; i < v.length; i++) if (v[i] != w[i]) out[i] = true; }
+            return true;
+        } catch (IOException | RuntimeException e) { problem = " " + e; from = null; return false; }
+    }
+    /** What is left after the presses. Several may be copies of the choice; the one nearest the player's data is used */
+    boolean end(int[] slots) {
+        if (from == null || taken < 5) { from = null; return false; }
+        int n = 0; int[] full = new int[10]; for (int i = 0; i < 10; i++) if (slots[i] != 0) full[n++] = i;
+        int src = -1, off = -1, add = 0; java.util.ArrayList<String> odd = new java.util.ArrayList<>();
+        for (int k = 0, w = 0; k < from.length; k++) for (int o = 0; o < (k == 0 ? WIDE : NEAR); o += 4, w++) {
+            if (out[w] || shots[0][w] == shots[1][w] && shots[1][w] == shots[2][w]) continue;
+            int hit = -1, base0 = 0;
+            for (int s = 0; s < n && hit < 0; s++) {
+                int a = shots[0][w] - full[s]; if (a < 0 || a > 100) continue;   // what the first place would be called
+                boolean ok = true; for (int t = 1; t < taken && ok; t++) ok = shots[t][w] - a == full[(s + t) % n];
+                if (ok) { hit = s; base0 = a; }
+            }
+            if (hit >= 0 && (off < 0 || base0 == 0 && add != 0)) { src = from[k]; off = o; add = base0; }   // the first; one counted from 0 before one that is not
+            int moved = 0; for (int t = 1; t < taken; t++) if (shots[t][w] != shots[t - 1][w]) moved++;
+            if (moved >= taken - 2 && odd.size() < 9) { StringBuilder q = new StringBuilder((from[k] < 0 ? "" : Integer.toHexString(from[k]) + ">") + Integer.toHexString(o)); for (int t = 0; t < taken; t++) q.append(' ').append(Integer.toHexString(shots[t][w])); odd.add(q.toString()); }
+        }
+        from = null; shots = null; out = null;
+        if (off < 0) { odd.add(0, "moved with the presses: " + odd.size()); seen = odd.toArray(new String[0]); return false; }
+        pick = src; spot = off; plus = add; learned = true; return true;
     }
 
     private static boolean spell(int v) { return v == -1 || v == 0 || v >= 1000 && v < 100000000; }
@@ -219,9 +229,9 @@ final class ThorGear {
             long g = pointer(pointer(base + GAME) + 8);
             if (box == ITEM ? !n.sure : magic < 0) return false;
             long at = box == ITEM ? where(g) : pointer(g + magic) + 0x80;
-            if (i32(read(at, 4), 0) != n.at[box]) return false;   // changed meanwhile
-            write(at, place);
-            return i32(read(at, 4), 0) == place;
+            int add = box == ITEM ? plus : 0; if (i32(read(at, 4), 0) - add != n.at[box]) return false;   // changed meanwhile
+            write(at, place + add);
+            return i32(read(at, 4), 0) == place + add;
         } catch (IOException | RuntimeException e) { problem = " " + e; return false; }
     }
     static native int poke(long at, int value);

@@ -24,7 +24,7 @@ final class ThorPanel {
     interface Art { boolean ready(); Bitmap tile(int key, boolean all); String state(); }
     Art art;
     /** The game's own bars and rune pictures, once read; null: the plain ones */
-    ThorHudArt hud; ThorGear.Now gear; boolean holding; String gearState = ""; String[] gearWords; boolean finding;
+    ThorHudArt hud; ThorGear.Now gear; boolean holding; String gearState = ""; String[] gearWords, tryWords; boolean finding; int found;
     private boolean wheel() { return store.on("wheel", true); }
     private boolean arts() { return hud != null && hud.ready && store.on("gamebars", true); }
     private boolean real() { return arts() && hud.bars(); }
@@ -446,7 +446,7 @@ final class ThorPanel {
         if (slideBox >= 0) row(slideBox, x, mid);   // over the others
         int box = slideBox >= 0 ? slideBox : ThorGear.ITEM; String s = "";
         if (gear == null) s = status == null ? "" : gearState.isEmpty() ? "Reading your equipment\u2026" : gearState;
-        else if (box == ThorGear.ITEM && !gear.sure && gearState.contains("items")) s = gear.full(box).length < 2 ? "A tap uses what the top screen shows" : finding ? "Looking\u2026 hold still for a few seconds" : "Tap the empty box once to find your items";
+        else if (box == ThorGear.ITEM && !gear.sure && gearState.contains("items")) s = gear.full(box).length < 2 ? "A tap uses what the top screen shows" : finding ? "Looking\u2026 " + (found > 0 ? found + " of 5" : "hold still") : "Tap the empty box once to find your items";
         else { int[] f = gear.at[box] < 0 ? new int[0] : gear.full(box); int id = f.length == 0 ? 0 : box == slideBox ? gear.of(box)[f[turn(at(f, box) + Math.round(slide), f.length)]] : gear.id(box); if (id > 0) s = label(box, id); }
         write(s, w / 2, end - 10, 34, c[5], 1, false, w - 2 * M - 40);
     }
@@ -508,7 +508,7 @@ final class ThorPanel {
         }
         boolean held = holding; host.release(); int was = slideBox; float far = slide; slideBox = -1; slide = 0; down = null;
         if (action != 1 || held) return;
-        if (was < 0) { if (Math.abs(x - downX) < 40) if (box == ThorGear.ITEM && gear != null && !gear.sure && gear.full(box).length > 1) host.learn(); else host.use(box, place == 15 ? -1 : place); return; }
+        if (was < 0) { if (Math.abs(x - downX) < bw * 0.75f) if (box == ThorGear.ITEM && gear != null && !gear.sure && gear.full(box).length > 1) host.learn(); else host.use(box, place == 15 ? -1 : place); return; }
         if (gear == null) return;
         int[] f = gear.full(box); if (f.length > 0) { int to = f[turn(at(f, box) + Math.round(far), f.length)]; if (to != gear.at[box]) host.select(box, to); }
     }
@@ -824,6 +824,7 @@ final class ThorPanel {
         y = wrap(check, M + 8, y + 28, 28, c[6], w - 2 * M - 16, true);
         if (!gearState.isEmpty()) y = wrap(gearState, M + 8, y + 4, 28, c[6], w - 2 * M - 16, true);
         if (gearWords != null) for (String s1 : gearWords) if (!s1.isEmpty()) y = wrap(s1, M + 8, y + 2, 23, c[6], w - 2 * M - 16, true);
+        if (gearWords != null && tryWords != null) for (String s1 : tryWords) y = wrap(s1, M + 8, y + 2, 23, c[6], w - 2 * M - 16, true);
         if (hud != null) y = wrap(hud.state, M + 8, y + 4, 28, c[6], w - 2 * M - 16, true);
         y = wrap("Your notes, pins and buttons are in " + store.dir, M + 8, y + 4, 28, c[6], w - 2 * M - 16, true);
         g.restore();
