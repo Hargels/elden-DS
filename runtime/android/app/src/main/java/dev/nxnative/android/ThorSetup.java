@@ -46,7 +46,7 @@ final class ThorSetup implements Application.ActivityLifecycleCallbacks {
         if (!(a instanceof MainActivity) || later || open != null) return;
         try {
             if (!due(a)) return;
-            PadFocus.Builder b = new PadFocus.Builder(a);
+            AlertDialog.Builder b = new PadFocus.Builder(a);
             b.setTitle("Use the tested settings?");
             b.setMessage("These held a steady 30 fps on an AYN Thor Max:\n\n\u2022 720p, with 3D resolution at 87.5%\n\u2022 Shadows and lighting at 1, all other graphics at 0\n\u2022 30 fps cap\n\nThis replaces your graphics, resolution and frame rate settings for Elden Ring. You can change them again any time. Your saves are not touched.");
             b.setPositiveButton("Use tested settings", new Answer(a, true));
