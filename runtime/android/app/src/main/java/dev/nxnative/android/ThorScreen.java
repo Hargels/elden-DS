@@ -67,10 +67,10 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
         if (!dir.isDirectory() && !dir.mkdirs() || !dir.canWrite()) dir = new File(a.getExternalFilesDir(null), "thor");
         store = new ThorStore(dir);
         try {
-            store.guide(a.getAssets().open("thor/quests.txt"), a.getAssets().open("thor/bosses.tsv"), a.getAssets().open("thor/graces.txt"), a.getAssets().open("thor/items.tsv"));
+            store.guide(a.getAssets().open("thor/quests.txt"), a.getAssets().open("thor/bosses.tsv"), a.getAssets().open("thor/graces.txt"), a.getAssets().open("thor/items.tsv"), a.getAssets().open("thor/icons.tsv"));
         } catch (IOException | RuntimeException e) { note("second screen: guide lists: " + e); }
         store.load();
-        panel = new ThorPanel(store, this); panel.press = press; panel.stock.even = store.on("evenflasks", false);
+        panel = new ThorPanel(store, this); panel.press = press;
         try { panel.title = android.graphics.Typeface.createFromAsset(a.getAssets(), "thor/thor-title.ttf"); panel.body = android.graphics.Typeface.createFromAsset(a.getAssets(), "thor/thor-text.ttf"); }
         catch (RuntimeException e) { note("second screen: fonts: " + e); }   // the system's own then
         panel.speed = speed = new ThorSpeed(this);
@@ -236,7 +236,7 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
         @Override public void run() {
             if (window == null || game == null) return;
             boolean marks = f != panel.flags;
-            panel.status = s; panel.place = p; panel.flags = f; panel.slots = q; if (c != panel.counts && panel.stock.see(c)) store.put("evenflasks", panel.stock.even ? 1 : 0); panel.counts = c; panel.heading = h; panel.moved = m;
+            panel.status = s; panel.place = p; panel.flags = f; panel.slots = q; if (c != panel.counts) panel.stock.see(c); panel.counts = c; panel.heading = h; panel.moved = m;
             long now = SystemClock.uptimeMillis();
             boolean draw = changed && (panel.tab == ThorPanel.HOME || panel.tab == ThorPanel.MAP) || marks && panel.tab == ThorPanel.QUESTS || say != null || panel.noticeUntil > 0 && now >= panel.noticeUntil;
             if (draw && now >= panel.noticeUntil) panel.noticeUntil = 0;
@@ -529,7 +529,7 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
 
     private ThorJoin join; private Tiles tiles;
     private File cache;
-    private final class Bars implements Runnable { final ThorHudArt h; Bars(ThorHudArt h) { this.h = h; } @Override public void run() { panel.hud = h; if (panel.tab == ThorPanel.HOME && !panel.dim) redraw(); } }
+    private final class Bars implements Runnable { final ThorHudArt h; Bars(ThorHudArt h) { this.h = h; } @Override public void run() { panel.hud = h; if ((panel.tab == ThorPanel.HOME || panel.tab == ThorPanel.SETTINGS) && !panel.dim) redraw(); } }
     private final class Tiles implements ThorPanel.Art, Runnable {
         private static final int KEEP = 240, WAIT = 180;
         private final File from; private final ThorMapArt art = new ThorMapArt(ThorScreen.this);
@@ -562,8 +562,10 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
                 catch (LinkageError e) { note("second screen: map art: " + e); art.problem = "The map reader could not start"; }
                 state = art.ready() ? 1 : 2; ui.post(draw);
                 ThorHudArt h = new ThorHudArt(ThorScreen.this);   // after the map: the first time takes a while
-                h.open(from, new File(cache, "thor-bars.bin"), new File(store.dir, "bars-report.txt"));
-                if (h.ready) ui.post(new Bars(h));
+                HashSet<Integer> want = new HashSet<>(store.icons.values()); h.want = new int[want.size()]; int n = 0; for (int i : want) h.want[n++] = i;
+                ui.post(new Bars(h));   // its state is on the settings page
+                h.open(from, new File(cache, "thor-bars.bin"), new File(store.dir, "art/list.txt"));
+                ui.post(new Bars(h));
                 return;
             }
             if (state != 1) return;

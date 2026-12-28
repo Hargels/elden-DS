@@ -25,7 +25,17 @@ final class ThorPanel {
     Art art;
     /** The game's own bars and rune pictures, once read; null: the plain ones */
     ThorHudArt hud;
-    private boolean real() { return hud != null && hud.ready && store.on("gamebars", true); }
+    private boolean arts() { return hud != null && hud.ready && store.on("gamebars", true); }
+    private boolean real() { return arts() && hud.bars(); }
+    private final HashMap<Integer, Bitmap> itemPics = new HashMap<>();
+    /** The game's own picture of an item, or null */
+    private Bitmap itemPic(int id) {
+        Integer n = id > 0 && arts() ? store.icons.get(id) : null; if (n == null) return null;
+        if (itemPics.containsKey(n)) return itemPics.get(n);
+        if (itemPics.size() > 40) itemPics.clear();
+        ThorHudArt.Pic p = hud.item(n); Bitmap b = p == null ? null : Bitmap.createBitmap(p.p, p.w, p.h, Bitmap.Config.ARGB_8888);
+        itemPics.put(n, b); return b;
+    }
     interface Host { void act(int action); void graphics(int preset); void fps(int cap); void frameGen(boolean on); void redraw(); void pickImage();
         void test(boolean costs); void option(int i); void driver(boolean asterwake); void threads(boolean on); void lighter(); void cool(int i); void coolTest(); }
     ThorSpeed speed; ThorCool cool; String heat = ""; boolean driverOn, driverNow, threadsOn; String driverInfo = "";
@@ -60,7 +70,7 @@ final class ThorPanel {
     int tab;
     private boolean bosses, editing, speedPage;
     private int edited = -1, openQuest = -1, openRegion = -1;
-    private final float[] scroll = new float[6]; private float reach;
+    final float[] scroll = new float[6]; private float reach;
     private float typed0; private String typed; private int typing;   // 1 a button's name, 2 a note; the target in noteAt / edited
     private int noteAt; private boolean caps = true;
     private float mapX, mapZ, zoom = 0.5f; private boolean follow = true; private int mapArea; private ThorStore.Pin chosen;
@@ -138,7 +148,7 @@ final class ThorPanel {
     /** An icon in the middle of x, y; kept as a picture too. SLOT: in a square with a glow, DISC: in a round button, SOLID: filled */
     private void icon(int which, float x, float y, float size, int color, int kind, int glow) {
         int px = Math.max(4, Math.round(size * u));
-        long key = ((long) color << 32) ^ ((long) glow << 14) ^ ((long) px << 40) ^ which << 4 ^ kind;
+        long key = ((long) color << 32) ^ ((long) glow << 14) ^ ((long) px << 40) ^ (which + 1) << 4 ^ kind;
         Bitmap b = marks.get(key);
         if (b == null) {
             if (marks.size() > 160) marks.clear();
@@ -153,11 +163,13 @@ final class ThorPanel {
                 fill.setColor(kind == DISC_ON ? c[4] : edge); k.drawCircle(50, 50, 50, fill);
                 fill.setColor(kind == DISC_ON ? mix(c[4], c[1], 0.18f) : c[1]); k.drawCircle(50, 50, 47.5f, fill); in = 54;
             }
+            if (which >= 0) {
             float f = in / 24, off = (100 - in) / 2;
             k.save(); k.translate(off, off); k.scale(f, f);
             Paint p = kind == SOLID ? fill : pen;
             p.setColor(color); pen.setStyle(Paint.Style.STROKE); pen.setStrokeWidth(plain ? 2 : 1.6f); pen.setStrokeCap(Paint.Cap.ROUND); pen.setStrokeJoin(Paint.Join.ROUND);
             k.drawPath(ThorIcons.path(which), p); k.restore();
+            }
             marks.put(key, b);
         }
         float l = Math.round((x - size / 2) * u) / u, t = Math.round((y - size / 2) * u) / u;
@@ -317,7 +329,7 @@ final class ThorPanel {
     }
     /** One of the game's pictures in a square, or nothing where it is not to be had; says whether it drew */
     private boolean piece(int which, float x, float y, float size) {
-        ThorHudArt.Pic p = real() ? hud.pics[which] : null;
+        ThorHudArt.Pic p = arts() ? hud.pics[which] : null;
         if (p == null) return false;
         int px = Math.max(4, Math.round(size * u)); long key = 5L << 60 | (long) which << 32 | px;
         Bitmap m = marks.get(key);
@@ -373,7 +385,7 @@ final class ThorPanel {
                 bar("HP", status.hp, status.maxHp, HP, y, tall, mid - 34); bar("FP", status.fp, status.maxFp, FP, y + step, tall, mid - 34); bar("ST", status.stamina, status.maxStamina, ST, y + 2 * step, tall, mid - 34);
                 rect(mid - 14, y, mid - 12.5f, y + 2 * step + tall, 0, c[3]);
                 int lost = store.num("dropped", 0);
-                float in = real() && hud.pics[ThorHudArt.RUNES] != null ? tall + 14 : 0;
+                float in = arts() && hud.pics[ThorHudArt.RUNES] != null ? tall + 14 : 0;
                 if (in > 0) piece(ThorHudArt.RUNES, mid + 8 + in / 2 - 5, y + tall / 2, tall + 8);
                 if (in > 0) piece(ThorHudArt.DROPPED, mid + 8 + in / 2 - 5, y + step + tall / 2, tall + 4);
                 number("Runes", status.runes < 0 ? "--" : commas(status.runes), mid + 8 + in, y + tall / 2 + 13, c[4], slim ? 34 : 42);
@@ -393,7 +405,7 @@ final class ThorPanel {
         float gap = 12, wide = (w - 2 * M - gap * (cols - 1)) / cols, tall = Math.min(212, (end - y - 14 - gap * (rows - 1)) / rows);
         for (int i = 0; i < n; i++) {
             float l = M + i % cols * (wide + gap), t = y + i / cols * (tall + gap);
-            if (i == store.buttons.size()) { action(l, t, l + wide, t + tall, "Add", "A new button", ThorIcons.PLUS, c[4], 0, -1, 0, false, ADD, 0); continue; }
+            if (i == store.buttons.size()) { action(l, t, l + wide, t + tall, "Add", "A new button", ThorIcons.PLUS, c[4], 0, -1, 0, false, null, ADD, 0); continue; }
             ThorStore.Button b = store.buttons.get(i);
             boolean own = !b.name.isEmpty();
             int id = slotItem(b.act), which = ACT_ICONS[b.act], ink = c[4], count = -1; String sub = own ? ACTS[b.act] : "";
@@ -407,12 +419,12 @@ final class ThorPanel {
             int left = editing ? ThorStock.FINE : stock.left(id, counts);
             if (left == ThorStock.OUT && ThorStock.flask(id)) count = 0;
             boolean low = !editing && left != ThorStock.OUT && which == ThorIcons.FLASK && ink == CRIMSON && status != null && status.hp > 0 && status.maxHp > 0 && status.hp * 10 < status.maxHp * 3;
-            action(l, t, l + wide, t + tall, own ? b.name : ACTS[b.act], sub, which, ink, id == 0 ? c[6] : ink, count, left, low, editing ? SLOTS : ACT, editing ? i : i << 8 | b.act);
+            action(l, t, l + wide, t + tall, own ? b.name : ACTS[b.act], sub, which, ink, id == 0 ? c[6] : ink, count, left, low, itemPic(id), editing ? SLOTS : ACT, editing ? i : i << 8 | b.act);
         }
     }
 
     /** One of the player's buttons: its icon in a slot, its name, what it holds */
-    private void action(float l, float t, float r, float b, String name, String sub, int which, int ink, int glow, int count, int left, boolean low, int id, int arg) {
+    private void action(float l, float t, float r, float b, String name, String sub, int which, int ink, int glow, int count, int left, boolean low, Bitmap pic, int id, int arg) {
         boolean p = held(id, arg) || id == ACT && press != null && press.has(arg & 255); float tall = b - t, side = Math.min(96, tall - 30), mid = (t + b) / 2, x = l + 18 + side / 2;
         boolean out = left == ThorStock.OUT; int soft = c[6];
         if (out) { card(l, t, r, b, p ? 0xFFFFFFFF : 0xFFFF6A5C, p ? 0xFFC22A20 : 0xFF961A14, false); ink = 0xFFFFFFFF; glow = 0xFFFF2A1C; soft = 0xFFFFD9D3; }   // nothing left: red all over
@@ -421,7 +433,8 @@ final class ThorPanel {
             if (left == ThorStock.LAST) vignette(l + 2, t + 2, r - 2, b - 2);
             if (low) for (int i = 0; i < 2; i++) { float d = 2 + i * 3; int w0 = i == 0 ? 0xFFFFE9A8 : 0xFFB08E45; rect(l + d, t + d, r - d, t + d + 3, 0, w0); rect(l + d, b - d - 3, r - d, b - d, 0, w0); rect(l + d, t + d, l + d + 3, b - d, 0, w0); rect(r - d - 3, t + d, r - d, b - d, 0, w0); }
         }
-        icon(which, x, mid, side, ink, SLOT, mix(glow == 0 ? c[4] : glow, 0xFF000000, out ? 0.5f : 0.27f));
+        icon(pic != null ? -1 : which, x, mid, side, ink, SLOT, mix(glow == 0 ? c[4] : glow, 0xFF000000, out ? 0.5f : 0.27f));
+        if (pic != null) { float k = (side - 6) / Math.max(pic.getWidth(), pic.getHeight()), pw = pic.getWidth() * k / 2, ph = pic.getHeight() * k / 2; box.set(x - pw, mid - ph, x + pw, mid + ph); g.drawBitmap(pic, null, box, image); }
         if (count >= 0) write(String.valueOf(count), x + side / 2 - 6, mid + side / 2 - 6, 30, c[5], 2, true, 0);
         float at = l + side + 34, room = r - at - 14;
         if (sub.isEmpty()) write(name, at, mid + 11, 31, c[5], 0, true, room);
@@ -523,6 +536,7 @@ final class ThorPanel {
             int k = p.kind == ThorStore.PIN_GRACE ? GRACE : p.kind == ThorStore.PIN_BOSS ? HP : p.kind == ThorStore.PIN_DEATH ? DEATH : MINE;
             float r = p == chosen ? 21 : 15;
             if (p.kind == ThorStore.PIN_DEATH && piece(ThorHudArt.DROPPED, x, y, p == chosen ? 74 : 58)) continue;
+            if (p.kind == ThorStore.PIN_GRACE && piece(ThorHudArt.GRACE, x, y, p == chosen ? 78 : 60)) continue;
             fill.setColor(0xFF000000); g.drawCircle(x, y, r + 4, fill); fill.setColor(k); g.drawCircle(x, y, r, fill);
             if (p.kind == ThorStore.PIN_DEATH) { fill.setColor(0xFF000000); g.drawCircle(x, y, r * 0.45f, fill); }
         }
@@ -709,7 +723,7 @@ final class ThorPanel {
         y = head("Theme", y);
         y = choices(THEMES, THEME, store.num("theme", 0), y, 3);
         y = head("Second screen", y);
-        String[] s = {"Notes page", "Larger text", "Hide names of bosses you have not beaten", "Smaller status, bigger buttons", "Hide map areas I have not walked through", "Bars and rune icons from the game", "Slower pouch buttons, if one also swaps your item"}; boolean[] or = {true, false, false, false, false, true, false};
+        String[] s = {"Notes page", "Larger text", "Hide names of bosses you have not beaten", "Smaller status, bigger buttons", "Hide map areas I have not walked through", "Bars, icons and item pictures from the game", "Slower pouch buttons, if one also swaps your item"}; boolean[] or = {true, false, false, false, false, true, false};
         for (int i = 0; i < s.length; i++) y = tick(y, s[i], null, store.on(TOGGLES[i], or[i]), TOGGLE, i, TOP, end);
         y += 10;
         button(M, y, w - M, y + 78, "Wrong pouch names? Tap to shuffle", null, ORDER, 0, false); y += 90;
@@ -717,6 +731,7 @@ final class ThorPanel {
         if (picture != null) { button(M, y, w - M, y + 78, "Line up the map picture again", null, REFIT, 0, false); y += 90; }
         y = head("Game data", y);
         y = wrap(check, M + 8, y + 28, 28, c[6], w - 2 * M - 16, true);
+        if (hud != null) y = wrap(hud.state, M + 8, y + 4, 28, c[6], w - 2 * M - 16, true);
         y = wrap("Your notes, pins and buttons are in " + store.dir, M + 8, y + 4, 28, c[6], w - 2 * M - 16, true);
         g.restore();
         reach = Math.max(0, y + scroll[SETTINGS] - end + 10);

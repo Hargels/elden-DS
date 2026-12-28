@@ -55,7 +55,10 @@ final class ThorStore {
     }
     private static String flat(String s) { return s.replace('\t', ' ').replace('\n', ' '); }
 
-    void guide(InputStream q, InputStream b, InputStream g, InputStream i) throws IOException {
+    /** Each item's picture number in the game */
+    final java.util.HashMap<Integer, Integer> icons = new java.util.HashMap<>();
+
+    void guide(InputStream q, InputStream b, InputStream g, InputStream i, InputStream p1) throws IOException {
         Quest at = null;
         for (String l : lines(q)) {
             if (l.startsWith("= ")) {
@@ -76,6 +79,7 @@ final class ThorStore {
         List<String> gl = lines(g); graces = new int[gl.size()];
         for (int k = 0; k < graces.length; k++) graces[k] = Integer.parseInt(gl.get(k));
         for (String l : lines(i)) { int t = l.indexOf('\t'); items.put(Integer.valueOf(l.substring(0, t)), l.substring(t + 1)); }
+        for (String l : lines(p1)) { int t = l.indexOf('\t'); icons.put(Integer.valueOf(l.substring(0, t)), Integer.valueOf(l.substring(t + 1))); }
     }
 
     void load() {

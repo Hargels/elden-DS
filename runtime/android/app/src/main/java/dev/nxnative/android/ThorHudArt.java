@@ -10,6 +10,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
@@ -22,7 +23,7 @@ import java.util.zip.Inflater;
  * folder on this device, so later starts only read those. Names as modders of the PC game document them; what is not there leaves the plain bars. One thread uses it.
  */
 final class ThorHudArt {
-    static final int BASE = 0, RED = 1, BLUE = 2, GREEN = 3, RUNES = 4, DROPPED = 5, COUNT = 6;
+    static final int BASE = 0, RED = 1, BLUE = 2, GREEN = 3, RUNES = 4, DROPPED = 5, GRACE = 6, COUNT = 7;
     static final class Pic {
         final int w, h; final int[] p; String name = "";
         Pic(int w, int h, int[] p) { this.w = w; this.h = h; this.p = p; }
@@ -31,6 +32,10 @@ final class ThorHudArt {
     /** In the empty bar: the end piece's width, and the room its fill takes */
     int cap, left, right, top, bottom; boolean grey;
     volatile boolean ready;
+    /** For the settings page */
+    volatile String state = "Reading the game's art\u2026 (once, a minute or so)";
+    /** The numbers of the item pictures wanted; their pictures at most this large */
+    int[] want = {}; private static final int ITEM = 112;
     private final ThorData.Log log; private final StringBuilder report = new StringBuilder();
 
     ThorHudArt(ThorData.Log log) { this.log = log; }
@@ -139,6 +144,7 @@ final class ThorHudArt {
         Spot[] s = new Spot[COUNT];
         s[BASE] = named(all, null, "MENU_FL_HP_Base", "MENU_FL_Base");
         s[RED] = named(all, null, "MENU_FL_Red", "MENU_FL_HP"); s[BLUE] = named(all, null, "MENU_FL_Blue", "MENU_FL_FP", "MENU_FL_MP"); s[GREEN] = named(all, null, "MENU_FL_Green", "MENU_FL_ST", "MENU_FL_SP");
+        s[GRACE] = named(all, null, "MENU_MAP_01_Bonfire", "MENU_MAP_Bonfire", "MENU_MAP_00_Bonfire");
         s[DROPPED] = named(all, null, "MENU_MAP_DropSoul");
         s[RUNES] = named(all, null, "MENU_FL_Soul", "MENU_FL_Souls", "MENU_FL_Rune", "MENU_FL_Runes", "MENU_FL_Icon_Soul");
         for (Spot q : all) {   // else the squarest on the HUD's own sheets that is called after them
@@ -179,6 +185,8 @@ final class ThorHudArt {
             names.append(' ').append(s);
             if (!s.equalsIgnoreCase(want)) continue;
             Sheet q = new Sheet(); q.name = s; q.at = i32(h, e) & 0xFFFFFFFFL; q.size = i32(h, e + 4); q.kind = h[e + 8] & 255;
+            Runtime rt = Runtime.getRuntime(); long room = rt.maxMemory() - rt.totalMemory() + rt.freeMemory();
+            if (q.size < 0 || q.size > room / 2) throw new IOException(s + ": too little memory for " + q.size);
             byte[] b = new byte[q.size]; f.read(q.at, b);
             int off = 0;
             if (b[0] == 'D' && b[1] == 'D' && b[2] == 'S') {
@@ -240,6 +248,10 @@ final class ThorHudArt {
         }
         int best = 0; double low = Double.MAX_VALUE;
         for (int i = 0; i < all.length; i++) if (full[i] > most * 0.85 && rough[i] < low) { low = rough[i]; best = all[i]; }
+        // the console sets the order by a picture's height; a wrong one may draw flat parts, which look smooth. So the usual one, unless it is plainly broken up and another is not
+        int rows = (Integer) sheet[3] / 4, t = rows >= 128 ? 5 : rows >= 64 ? 4 : rows >= 32 ? 3 : rows >= 16 ? 2 : 1, usual = -1; double mine = Double.MAX_VALUE;
+        for (int i = 0; i < all.length; i++) if ((all[i] == t || all[i] == (t | 16)) && full[i] > most * 0.4 && rough[i] < mine) { mine = rough[i]; usual = all[i]; }
+        if (usual >= 0 && (mine < 12 || low > mine * 0.4)) best = usual;
         return best;
     }
     private static int differ(int p, int q) { int a = p >>> 24, b = q >>> 24, d = Math.abs(a - b); for (int s = 0; s <= 16; s += 8) d += Math.abs((p >> s & 255) * a - (q >> s & 255) * b) / 255; return d; }
@@ -284,17 +296,23 @@ final class ThorHudArt {
 
     // ---- finding and keeping ----
 
-    private static final int KIND = 0x54484231;
+    private static final int KIND = 0x54484232;
     /** kept: the pieces from an earlier start; out: what was found, names and sizes only */
     void open(File game, File kept, File out) {
         String id = game.getPath(); int cutAt = id.indexOf(".nup:"); if (cutAt > 0) game = new File(id.substring(0, cutAt + 4));
         long stamp = game.length() * 31 + game.lastModified();
-        try { if (load(kept, stamp)) { measure(); ready = true; log.line("bars: the game's own, kept from before"); return; } } catch (IOException | RuntimeException e) { log.line("bars: kept pieces: " + e); }
-        try { find(game); save(kept, stamp); ready = true; }
-        catch (IOException | RuntimeException | LinkageError e) { say("not used: " + e); java.util.Arrays.fill(pics, null); }
-        catch (OutOfMemoryError e) { say("not used: too little memory"); java.util.Arrays.fill(pics, null); }
+        try { if (load(kept, stamp) && index(beside(kept), stamp)) { if (bars()) measure(); ready = true; told(); log.line("bars: the game's own, kept from before"); return; } } catch (IOException | RuntimeException e) { log.line("bars: kept pieces: " + e); }
+        this.out = out.getParentFile(); if (this.out != null) this.out.mkdirs();
+        try { find(game); saveItems(beside(kept), stamp); save(kept, stamp); index(beside(kept), stamp); ready = true; told(); }
+        catch (IOException | RuntimeException | LinkageError e) { say("not used: " + e); java.util.Arrays.fill(pics, null); state = "Game art not found: " + e.getMessage(); }
+        catch (OutOfMemoryError e) { say("not used: too little memory"); java.util.Arrays.fill(pics, null); state = "Game art: too little memory this time"; }
+        finally { fresh.clear(); page = null; }
         try (FileOutputStream o = new FileOutputStream(out)) { o.write(report.toString().getBytes("UTF-8")); } catch (IOException e) { log.line("bars: no report: " + e); }
     }
+    private File out;
+    private static File beside(File kept) { return new File(kept.getPath() + ".items"); }
+    boolean bars() { return pics[BASE] != null && pics[RED] != null; }
+    private void told() { state = "Game art: " + (bars() ? "bars" : "no bars") + (pics[RUNES] != null ? ", runes" : "") + (pics[GRACE] != null ? ", graces" : "") + ", " + where.size() + " item pictures"; }
     private static final class Found { Nup nup; Nup.Node node; String path; }
     private void find(File game) throws IOException {
         List<File> files = new ArrayList<>(); for (Nup n : Nup.companions(game)) files.add(n.file); files.add(game);   // an update's first
@@ -310,10 +328,11 @@ final class ThorHudArt {
         throw last != null ? last : new IOException("the list and the sheets lie apart");
     }
     private static String dir(String p) { return p.substring(0, p.lastIndexOf('/') + 1); }
-    private static void walk(Nup n, Nup.Node dir, String path, int depth, List<Found> lists, List<Found> sheets) throws IOException {
+    private void walk(Nup n, Nup.Node dir, String path, int depth, List<Found> lists, List<Found> sheets) throws IOException {
         for (Nup.Node c : n.children(dir)) {
             String l = c.name.toLowerCase(Locale.ROOT);
             if (c.dir) { if (depth < 5 && (depth > 0 || !l.equals("movie") && !l.equals("sd") && !l.equals("sound"))) walk(n, c, path + c.name + "/", depth + 1, lists, sheets); continue; }
+            if (path.toLowerCase(Locale.ROOT).startsWith("menu/")) report.append("file ").append(path).append(c.name).append(' ').append(c.size).append('\n');
             if (!l.startsWith("01_common.")) continue;
             Found f = new Found(); f.nup = n; f.node = c; f.path = path + c.name;
             if (l.contains("sblyt")) lists.add(f); else if (l.contains("tpf") && !l.contains("bhd") && !l.contains("bdt")) sheets.add(f);
@@ -327,27 +346,136 @@ final class ThorHudArt {
         for (Spot q : all) if (q.sheet.toLowerCase(Locale.ROOT).startsWith("sb_fe") || q.name.startsWith("MENU_FL")) names.append(' ').append(q.sheet).append('/').append(q.name).append(' ').append(q.w).append('x').append(q.h).append(';');
         report.append(names).append('\n');
         for (int i = 0; i < COUNT; i++) say("piece " + i + ": " + (use[i] == null ? "none" : use[i].sheet + "/" + use[i].name + " " + use[i].w + "x" + use[i].h));
-        if (use[BASE] == null || use[RED] == null) throw new IOException("the bars have other names here");
         Runtime rt = Runtime.getRuntime(); long room = rt.maxMemory() - rt.totalMemory() + rt.freeMemory();
         if (s.node.size > room / 2) throw new IOException("too little memory to read " + s.node.size);   // the game shares this heap: never near its end
         Bulk big = bulk(s.nup.read(s.node, -1));
         try {
             say("sheets unpack to " + big.size);
-            HashMap<String, List<Spot>> by = new HashMap<>();
-            for (Spot q : use) if (q != null) { List<Spot> v = by.get(q.sheet); if (v == null) by.put(q.sheet, v = new ArrayList<>()); v.add(q); }
-            for (String name : by.keySet()) {
-                int w = 0, h = 0; for (Spot q : all) if (q.sheet.equals(name)) { w = Math.max(w, q.x + q.w); h = Math.max(h, q.y + q.h); }
+            HashMap<String, List<Spot>> by = new HashMap<>(); HashSet<Integer> wanted = new HashSet<>(); for (int i : want) wanted.add(i);
+            for (Spot q : all) { List<Spot> v = by.get(q.sheet); if (v == null) by.put(q.sheet, v = new ArrayList<>()); v.add(q); }
+            for (String name : new java.util.TreeSet<>(by.keySet())) {
+                List<Spot> on = by.get(name), mine = new ArrayList<>(); int w = 0, h = 0;
+                for (Spot q : on) { w = Math.max(w, q.x + q.w); h = Math.max(h, q.y + q.h); }
+                for (Spot q : use) if (q != null && q.sheet.equals(name)) mine.add(q);
                 try {
-                    Object[] sheet = sheet(big, name, w, h); int k = order(sheet, by.get(name));
-                    say((String) sheet[6] + ", order " + k);
+                    Object[] sheet = sheet(big, name, w, h); int k = order(sheet, mine.isEmpty() ? some(on) : mine);
+                    say((String) sheet[6] + ", order " + k + ", " + on.size() + " pictures");
                     for (int i = 0; i < COUNT; i++) if (use[i] != null && use[i].sheet.equals(name)) { Pic p = cut(sheet, use[i], k); if (p == null) continue; p.name = use[i].name; pics[i] = i >= RUNES ? trim(p) : p; }
-                } catch (IOException e) { if (name.equals(use[BASE].sheet) || name.equals(use[RED].sheet)) throw e; say(name + ": " + e.getMessage()); }
+                    for (Spot q : on) {
+                        Matcher m = ICON.matcher(q.name);
+                        if (m.matches()) {
+                            int n = Integer.parseInt(m.group(1));
+                            if (wanted.contains(n) && !fresh.containsKey(n) && (long) q.w * q.h < 1 << 20) { Pic p = cut(sheet, q, k); if (p != null) fresh.put(n, pack(fit(p, ITEM, ITEM))); }
+                        } else if (q.w >= 20 && q.h >= 12 && (long) q.w * q.h < 3 << 20) show(sheet, q, k);
+                    }
+                } catch (IOException e) { say(name + ": " + e.getMessage()); }
+                try { Thread.sleep(30); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }   // the game needs the cores more
             }
+            for (int i = 0; i < 2; i++) turn(i);
         } finally { big.close(); }
-        if (pics[BASE] == null || pics[RED] == null) throw new IOException("the bars could not be cut out");
         if (pics[RUNES] == null) pics[RUNES] = pics[DROPPED];
-        measure();
-        say("bar " + pics[BASE].w + "x" + pics[BASE].h + ": end " + cap + ", inside " + left + "-" + right + " by " + top + "-" + bottom + (grey ? ", grey fill" : ", coloured fill"));
+        if (bars()) { measure(); say("bar " + pics[BASE].w + "x" + pics[BASE].h + ": end " + cap + ", inside " + left + "-" + right + " by " + top + "-" + bottom + (grey ? ", grey fill" : ", coloured fill")); }
+        else { say("the bars are not there by the names known"); if (pics[RUNES] == null && pics[GRACE] == null && fresh.isEmpty()) throw new IOException("none of the pictures could be read"); }
+        say(fresh.size() + " of " + want.length + " item pictures");
+    }
+    private static final Pattern ICON = Pattern.compile("(?i)MENU_ItemIcon_0*(\\d{1,8})");
+    /** A few places across a sheet, not too large, to tell its order by */
+    private static List<Spot> some(List<Spot> on) {
+        List<Spot> l = new ArrayList<>();
+        for (int i = 0; i < 12 && i < on.size(); i++) {
+            Spot q = on.get((int) ((long) i * on.size() / Math.min(12, on.size()))), s = new Spot(); s.name = q.name; s.sheet = q.sheet;
+            s.w = Math.min(q.w, 192); s.h = Math.min(q.h, 192); s.x = q.x + (q.w - s.w) / 2; s.y = q.y + (q.h - s.h) / 2; l.add(s);
+        }
+        return l;
+    }
+    /** Smaller by averaging, never larger */
+    static Pic fit(Pic p, int mw, int mh) {
+        float k = Math.max(1, Math.max(p.w / (float) mw, p.h / (float) mh)); int w = Math.max(1, Math.round(p.w / k)), h = Math.max(1, Math.round(p.h / k));
+        if (w == p.w && h == p.h) return p;
+        int[] o = new int[w * h];
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+            int x0 = x * p.w / w, x1 = Math.max(x0 + 1, (x + 1) * p.w / w), y0 = y * p.h / h, y1 = Math.max(y0 + 1, (y + 1) * p.h / h); long a = 0, r = 0, g = 0, b = 0;
+            for (int j = y0; j < y1; j++) for (int i = x0; i < x1; i++) { int q = p.p[j * p.w + i], z = q >>> 24; a += z; r += (q >> 16 & 255) * z; g += (q >> 8 & 255) * z; b += (q & 255) * z; }
+            if (a > 0) o[y * w + x] = (int) (a / ((x1 - x0) * (y1 - y0))) << 24 | (int) (r / a) << 16 | (int) (g / a) << 8 | (int) (b / a);
+        }
+        return new Pic(w, h, o);
+    }
+
+    // ---- everything else at a glance, for choosing what the second screen could use: pages of pictures and a list of what is where on them ----
+
+    private static final int PW = 1520, PH = 1200; private int[][] page; private final int[] cell = new int[2], pages = new int[2];
+    private void show(Object[] sheet, Spot q, int order) {
+        if (out == null) return;
+        int big = q.w >= 320 || q.h >= 200 ? 1 : 0, cw = big == 1 ? 380 : 152, ch = big == 1 ? 240 : 120, across = PW / cw, all = across * (PH / ch);
+        if (pages[big] >= 12) return;
+        Pic p = cut(sheet, q, order); if (p == null) return;
+        if (page == null) page = new int[2][];
+        if (page[big] == null) { page[big] = new int[PW * PH]; java.util.Arrays.fill(page[big], 0xFF4A4A50); }
+        p = fit(p, cw - 8, ch - 8);
+        int n = cell[big], x0 = n % across * cw + (cw - p.w) / 2, y0 = n / across * ch + (ch - p.h) / 2;
+        for (int y = 0; y < p.h; y++) for (int x = 0; x < p.w; x++) {
+            int c = p.p[y * p.w + x], a = c >>> 24, at = (y0 + y) * PW + x0 + x, u = page[big][at], v = 0xFF; for (int s = 16; s >= 0; s -= 8) v = v << 8 | ((c >> s & 255) * a + (u >> s & 255) * (255 - a)) / 255; page[big][at] = v;
+        }
+        report.append(big == 1 ? "large-" : "small-").append(pages[big] + 1).append(" row ").append(n / across + 1).append(" place ").append(n % across + 1).append(": ").append(q.sheet).append('/').append(q.name).append(' ').append(q.w).append('x').append(q.h).append('\n');
+        if (++cell[big] == all) turn(big);
+    }
+    private void turn(int big) {
+        if (cell[big] == 0) return;
+        File f = new File(out, (big == 1 ? "large-" : "small-") + ++pages[big] + ".png");
+        try (FileOutputStream o = new FileOutputStream(f)) { png(o, page[big], PW, PH); } catch (IOException e) { say(f.getName() + ": " + e.getMessage()); }
+        cell[big] = 0; java.util.Arrays.fill(page[big], 0xFF4A4A50);
+    }
+    static void png(java.io.OutputStream o, int[] p, int w, int h) throws IOException {
+        ByteArrayOutputStream z = new ByteArrayOutputStream();
+        try (java.util.zip.DeflaterOutputStream d = new java.util.zip.DeflaterOutputStream(z)) {
+            byte[] row = new byte[1 + w * 3];
+            for (int y = 0; y < h; y++) { for (int x = 0; x < w; x++) { int q = p[y * w + x]; row[1 + 3 * x] = (byte) (q >> 16); row[2 + 3 * x] = (byte) (q >> 8); row[3 + 3 * x] = (byte) q; } d.write(row); }
+        }
+        o.write(new byte[] {(byte) 0x89, 'P', 'N', 'G', 13, 10, 26, 10});
+        ByteArrayOutputStream a = new ByteArrayOutputStream(); DataOutputStream head = new DataOutputStream(a); head.writeInt(w); head.writeInt(h); head.write(new byte[] {8, 2, 0, 0, 0});
+        chunk(o, "IHDR", a.toByteArray()); chunk(o, "IDAT", z.toByteArray()); chunk(o, "IEND", new byte[0]);
+    }
+    private static void chunk(java.io.OutputStream o, String kind, byte[] b) throws IOException {
+        java.util.zip.CRC32 c = new java.util.zip.CRC32(); byte[] k = kind.getBytes("US-ASCII"); c.update(k); c.update(b);
+        DataOutputStream d = new DataOutputStream(o); d.writeInt(b.length); d.write(k); d.write(b); d.writeInt((int) c.getValue()); d.flush();
+    }
+
+    // ---- the items' pictures: a file of their own, each read when it is first drawn ----
+
+    private final java.util.TreeMap<Integer, byte[]> fresh = new java.util.TreeMap<>(); private final HashMap<Integer, long[]> where = new HashMap<>(); private File items;
+    private static byte[] pack(Pic p) throws IOException {
+        ByteArrayOutputStream a = new ByteArrayOutputStream();
+        try (DataOutputStream o = new DataOutputStream(new java.util.zip.DeflaterOutputStream(a))) { o.writeInt(p.w); o.writeInt(p.h); for (int q : p.p) o.writeInt(q); }
+        return a.toByteArray();
+    }
+    private void saveItems(File f, long stamp) throws IOException {
+        File t = new File(f.getPath() + ".new");
+        try (DataOutputStream o = new DataOutputStream(new java.io.BufferedOutputStream(new FileOutputStream(t)))) {
+            o.writeInt(KIND); o.writeLong(stamp); o.writeInt(fresh.size()); long at = 16 + 16L * fresh.size();
+            for (java.util.Map.Entry<Integer, byte[]> e : fresh.entrySet()) { o.writeInt(e.getKey()); o.writeLong(at); o.writeInt(e.getValue().length); at += e.getValue().length; }
+            for (byte[] b : fresh.values()) o.write(b);
+        }
+        if (!t.renameTo(f)) throw new IOException("the item pictures could not be kept");
+    }
+    private boolean index(File f, long stamp) throws IOException {
+        if (!f.isFile()) return false;
+        try (DataInputStream i = new DataInputStream(new java.io.BufferedInputStream(new FileInputStream(f)))) {
+            if (i.readInt() != KIND || i.readLong() != stamp) return false;
+            int n = i.readInt(); where.clear();
+            for (int k = 0; k < n; k++) { int id = i.readInt(); long at = i.readLong(); int z = i.readInt(); if (at < 0 || z <= 0 || at + z > f.length()) return false; where.put(id, new long[] {at, z}); }
+        }
+        items = f; return true;
+    }
+    /** An item's picture by its number, or null */
+    Pic item(int n) {
+        long[] w = ready ? where.get(n) : null; if (w == null) return null;
+        try (java.io.RandomAccessFile f = new java.io.RandomAccessFile(items, "r")) {
+            byte[] b = new byte[(int) w[1]]; f.seek(w[0]); f.readFully(b);
+            DataInputStream i = new DataInputStream(new java.io.BufferedInputStream(new java.util.zip.InflaterInputStream(new ByteArrayInputStream(b)), 1 << 14));
+            int pw = i.readInt(), ph = i.readInt(); if (pw <= 0 || ph <= 0 || pw > ITEM || ph > ITEM) return null;
+            int[] p = new int[pw * ph]; for (int k = 0; k < p.length; k++) p[k] = i.readInt();
+            return new Pic(pw, ph, p);
+        } catch (IOException | RuntimeException e) { return null; }
     }
 
     private void save(File f, long stamp) throws IOException {
@@ -368,6 +496,6 @@ final class ThorHudArt {
             if (i.readInt() != KIND || i.readLong() != stamp) return false;
             for (int k = 0; k < COUNT; k++) { int w = i.readInt(); if (w == 0) continue; int h = i.readInt(); if (w < 0 || h <= 0 || (long) w * h > 8 << 20) return false; Pic p = new Pic(w, h, new int[w * h]); p.name = i.readUTF(); for (int q = 0; q < p.p.length; q++) p.p[q] = i.readInt(); pics[k] = p; }
         }
-        return pics[BASE] != null && pics[RED] != null;
+        return true;
     }
 }
