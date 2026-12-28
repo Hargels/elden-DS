@@ -82,6 +82,7 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
             store.guide(a.getAssets().open("thor/quests.txt"), a.getAssets().open("thor/bosses.tsv"), a.getAssets().open("thor/graces.txt"), a.getAssets().open("thor/items.tsv"), a.getAssets().open("thor/icons.tsv"), a.getAssets().open("thor/weapons.tsv"));
         } catch (IOException | RuntimeException e) { note("second screen: guide lists: " + e); }
         store.load();
+        if (store.num("slots-from", 0) != 1) { store.put("slots-from", 1); store.put("pouch", 0); }   // the pouch was read two places off before: a shuffle made then no longer holds
         panel = new ThorPanel(store, this); panel.press = press;
         try { panel.title = android.graphics.Typeface.createFromAsset(a.getAssets(), "thor/thor-title.ttf"); panel.body = android.graphics.Typeface.createFromAsset(a.getAssets(), "thor/thor-text.ttf"); }
         catch (RuntimeException e) { note("second screen: fonts: " + e); }   // the system's own then

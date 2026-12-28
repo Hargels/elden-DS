@@ -271,7 +271,7 @@ final class ThorData {
     }
     boolean flagsFound() { return groups != null; }
 
-    // ---- quick items, pouch and inventory, in the player's game data (PC: +0x650 for ten quick items and six pouch slots, inventory +0xB10) ----
+    // ---- quick items, pouch and inventory, in the player's game data (PC: +0x650 for ten quick items and six pouch slots, here +0x658; inventory +0xB10) ----
 
     private int slotsAt = NONE, invAt = NONE;
     private long invPointer = NONE, slotsTry, invTry;
@@ -284,11 +284,27 @@ final class ThorData {
         return n;
     }
 
+    /**
+     * The list's true start: empty slots look like the empty rings before it, so the shape alone may begin too early. The same items lie again as {handle, place} 0x110 before the
+     * list, twice as far apart, so both fit together at one place only; the chosen one's place lies 0x78 before it
+     */
+    private static boolean exact(byte[] b, int o) {
+        if (o < 0x110 || o + 64 > b.length || fits(b, o) < 1) return false;
+        int at = i32(b, o - 0x78), good = 0, bad = 0; if (at < -1 || at > 9) return false;
+        for (int i = 0; i < 16; i++) { int v = i32(b, o + 4 * i), h = i32(b, o - 0x110 + 8 * i); if (goods(v)) { if (h >>> 28 == 0xB && ThorGear.same(h & 0x0FFFFFFF, v & 0x0FFFFFFF)) good++; else bad++; } else if (h >>> 28 == 0xB) bad++; }
+        return good > 0 && good > 2 * bad;
+    }
+    private boolean slotsSure;
     /** The IDs of ten quick items and six pouch slots (0 for an empty one), or null */
     int[] slots(long now) {
         if (base == 0 || failed) return null;
         try {
             long g = pointer(pointer(base + GAME) + 8);
+            if (!slotsSure && (now >= slotsTry || slotsAt != NONE && now >= slotsTry - 3000)) {
+                byte[] b = bytes(g + 0x300, 0x900);
+                for (int k = -2; k * 4 < b.length && !slotsSure; k++) { int o = k == -2 ? 0x358 : k == -1 ? 0x350 : k * 4; if (exact(b, o)) { slotsAt = o + 0x300; slotsSure = true; log.line(String.format(Locale.ROOT, "quick items at player data+%#x, certain", slotsAt)); } }
+                if (slotsAt != NONE) slotsTry = now + 5000;
+            }
             if (slotsAt == NONE) {
                 if (now < slotsTry) return null;
                 slotsTry = now + 5000;

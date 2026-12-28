@@ -46,7 +46,7 @@ class ThorGear {
     private long pointer(long a) throws IOException { long p = i64(read(a, 8), 0); if (p < 0x10000 || p >= 1L << 48 || (p & 7) != 0) throw new IOException("no object"); return p; }
 
     /** The same item, or the same flask full and empty or of another upgrade */
-    private static boolean same(int a, int b) { return a == b || flask(a) > 0 && flask(a) == flask(b); }
+    static boolean same(int a, int b) { return a == b || flask(a) > 0 && flask(a) == flask(b); }
     private static int flask(int v) { return v >= 1000 && v <= 1025 ? 1 : v >= 1050 && v <= 1075 ? 2 : v == 250 || v == 251 ? 3 : 0; }
     /** Ten {handle, place}, then the pouch, a rune and two pointers: each handle names the item the list of quick items has there. The chosen one's place follows; -2 when it is not that */
     private static int items(byte[] b, int o, int[] slots) {
