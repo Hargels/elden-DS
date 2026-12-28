@@ -24,19 +24,24 @@ final class ThorPanel {
     interface Art { boolean ready(); Bitmap tile(int key, boolean all); String state(); }
     Art art;
     /** The game's own bars and rune pictures, once read; null: the plain ones */
-    ThorHudArt hud; ThorGear.Now gear; boolean holding; String gearState = ""; String[] gearWords, tryWords; boolean finding; int found;
+    ThorHudArt hud; ThorGear.Now gear; boolean holding; String gearState = "", limits = ""; String[] gearWords, tryWords; boolean finding; int found;
     private boolean wheel() { return store.on("wheel", true); }
     private boolean arts() { return hud != null && hud.ready && store.on("gamebars", true); }
     private boolean real() { return arts() && hud.bars(); }
     private final HashMap<Integer, Bitmap> itemPics = new HashMap<>();
     /** The game's own picture of an item, or null */
     private Bitmap itemPic(int id) { return art(id > 0 ? store.icons.get(id) : null); }
-    private Bitmap art(Integer n) {
+    /** Dungeons and castles are all closed to Torrent; the open worlds and the underground go by the game's own mark */
+    static boolean rides(int block) { int a = block >= 10000 ? block / 10000 : block; return a == 60 || a == 61 || a == 62 || a == 12; }
+    private Bitmap art(Integer n) { return art(n, false); }
+    private Bitmap art(Integer n, boolean grey) {
         if (n == null || n == 0 || !arts()) return null;
-        if (itemPics.containsKey(n)) return itemPics.get(n);
+        int key = grey ? -n : n; if (itemPics.containsKey(key)) return itemPics.get(key);
         if (itemPics.size() > 40) itemPics.clear();
-        ThorHudArt.Pic p = hud.item(n); Bitmap b = p == null ? null : Bitmap.createBitmap(p.p, p.w, p.h, Bitmap.Config.ARGB_8888);
-        itemPics.put(n, b); return b;
+        ThorHudArt.Pic p = hud.item(n);
+        if (p != null && grey) for (int i = 0; i < p.p.length; i++) { int q = p.p[i], v = ((q >> 16 & 255) * 3 + (q >> 8 & 255) * 6 + (q & 255)) / 10 * 5 / 8; p.p[i] = (q >>> 24) * 5 / 8 << 24 | v << 16 | v << 8 | v; }
+        Bitmap b = p == null ? null : Bitmap.createBitmap(p.p, p.w, p.h, Bitmap.Config.ARGB_8888);
+        itemPics.put(key, b); return b;
     }
     interface Host { void act(int action); void use(int box, int place); void select(int box, int place); void rest(int box); void release(); void learn(); void graphics(int preset); void fps(int cap); void frameGen(boolean on); void redraw(); void pickImage();
         void test(boolean costs); void option(int i); void driver(boolean asterwake); void threads(boolean on); void lighter(); void cool(int i); void coolTest(); }
@@ -447,7 +452,7 @@ final class ThorPanel {
         int box = slideBox >= 0 ? slideBox : ThorGear.ITEM; String s = "";
         if (gear == null) s = status == null ? "" : gearState.isEmpty() ? "Reading your equipment\u2026" : gearState;
         else if (box == ThorGear.ITEM && !gear.sure && gearState.contains("items")) s = gear.full(box).length < 2 ? "A tap uses what the top screen shows" : finding ? "Looking\u2026 " + (found > 0 ? found + " of 5" : "hold still") : "Tap the empty box once to find your items";
-        else { int[] f = gear.at[box] < 0 ? new int[0] : gear.full(box); int id = f.length == 0 ? 0 : box == slideBox ? gear.of(box)[f[turn(at(f, box) + Math.round(slide), f.length)]] : gear.id(box); if (id > 0) s = label(box, id); }
+        else { int[] f = gear.at[box] < 0 ? new int[0] : gear.full(box); int id = f.length == 0 ? 0 : box == slideBox ? gear.of(box)[f[turn(at(f, box) + Math.round(slide), f.length)]] : gear.id(box); if (id > 0) { s = label(box, id); if (box == ThorGear.ITEM && gear.refused(id)) s += "  \u00B7  not here"; } }
         write(s, w / 2, end - 10, 34, c[5], 1, false, w - 2 * M - 40);
     }
     private int at(int[] full, int box) { for (int i = 0; i < full.length; i++) if (full[i] == gear.at[box]) return i; return 0; }
@@ -479,6 +484,7 @@ final class ThorPanel {
     private void slot(float x, float low, float size, int box, int id, boolean small, boolean lit) {
         float l = x - bw * size / 2, r = x + bw * size / 2, t = low - bh * size, b = low; boolean full = ThorGear.Now.holds(box, id);
         int left = box == ThorGear.ITEM && full ? stock.left(id, counts) : ThorStock.FINE; boolean out = left == ThorStock.OUT;
+        boolean no = full && box == ThorGear.ITEM && gear != null && gear.refused(id);   // the game would refuse it here
         String n = full ? label(box, id) : ""; boolean low3 = box == ThorGear.ITEM && !out && n.contains("Crimson") && status != null && status.hp > 0 && status.hp * 10 < status.maxHp * 3;
         int line = plain ? 0xFFFFFFFF : lit || low3 ? 0xFFFFE9A8 : out ? 0xFFFF6A5C : small ? mix(c[4], 0xFF000000, 0.55f) : mix(c[5], c[0], 0.62f);
         rect(l, t, r, b, 0, out ? lit ? 0xFFC22A20 : 0xFF8E1812 : lit ? c[2] : plain ? 0xFF000000 : mix(c[1], 0xFF000000, 0.75f));
@@ -488,13 +494,15 @@ final class ThorPanel {
         if (!plain && !small) { rect(x - 9, t - 2, x + 9, t + 5, 0, line); rect(x - 9, b - 5, x + 9, b + 2, 0, line); }
         if (!full) return;
         ThorStore.Weapon arm = box == ThorGear.LEFT || box == ThorGear.RIGHT ? store.weapon(id) : null;
-        Bitmap pic = box == ThorGear.LEFT || box == ThorGear.RIGHT ? art(arm == null ? null : arm.icon) : itemPic(id); float room = Math.min(r - l, b - t) - 2 * q - 4 * size, cy = (t + b) / 2;
+        Bitmap pic = box == ThorGear.LEFT || box == ThorGear.RIGHT ? art(arm == null ? null : arm.icon) : art(store.icons.get(id), no); float room = Math.min(r - l, b - t) - 2 * q - 4 * size, cy = (t + b) / 2;
         if (pic != null) { float k = room / Math.max(pic.getWidth(), pic.getHeight()), pw = pic.getWidth() * k / 2, ph = pic.getHeight() * k / 2; box(x - pw, cy - ph, x + pw, cy + ph, pic); }
         else icon(box == ThorGear.SPELL ? ThorIcons.SPARK : box == ThorGear.LEFT ? ThorIcons.SHIELD : box == ThorGear.RIGHT ? ThorIcons.SWORD : n.startsWith("Flask") ? ThorIcons.FLASK : ThorIcons.GEM, x, cy, room * 0.6f,
-                n.contains("Crimson") ? CRIMSON : n.contains("Cerulean") || box == ThorGear.SPELL ? CERULEAN : c[4], BARE, 0);
+                no ? mix(c[6], c[0], 0.5f) : n.contains("Crimson") ? CRIMSON : n.contains("Cerulean") || box == ThorGear.SPELL ? CERULEAN : c[4], BARE, 0);
+        if (no) { pen.setStyle(Paint.Style.STROKE); pen.setStrokeCap(Paint.Cap.ROUND); float d = Math.min(r - l, b - t) * 0.33f; pen.setColor(0xB0000000); pen.setStrokeWidth(11 * Math.max(0.6f, size)); strike(x, cy, d); pen.setColor(plain ? 0xFFFFFFFF : 0xFFB8736A); pen.setStrokeWidth(5 * Math.max(0.6f, size)); strike(x, cy, d); }
         int many = box == ThorGear.ITEM ? out && ThorStock.flask(id) ? 0 : many(id, n) : -1;
         if (many >= 0) write(String.valueOf(many), r - 8 * size - 4, b - 12 * size - 4, Math.max(24, 46 * size), c[5], 2, true, 0);
     }
+    private void strike(float x, float y, float d) { Path p = new Path(); p.moveTo(x - d, y + d); p.lineTo(x + d, y - d); g.drawPath(p, pen); }
     private void box(float l, float t, float r, float b, Bitmap p) { box.set(l, t, r, b); g.drawBitmap(p, null, box, image); }
 
     boolean resting(int box) { return down != null && down.id == BOX && (down.arg & 15) == box && down.arg >> 4 == 15 && slideBox < 0; }
@@ -824,7 +832,7 @@ final class ThorPanel {
         if (picture != null) { button(M, y, w - M, y + 78, "Line up the map picture again", null, REFIT, 0, false); y += 90; }
         y = head("Game data", y);
         y = wrap(check, M + 8, y + 28, 28, c[6], w - 2 * M - 16, true);
-        if (!gearState.isEmpty()) y = wrap(gearState, M + 8, y + 4, 28, c[6], w - 2 * M - 16, true);
+        if (!gearState.isEmpty()) y = wrap(gearState + (limits.isEmpty() ? "" : ". Greys out: " + limits), M + 8, y + 4, 28, c[6], w - 2 * M - 16, true);
         if (gearWords != null) for (String s1 : gearWords) if (!s1.isEmpty()) y = wrap(s1, M + 8, y + 2, 23, c[6], w - 2 * M - 16, true);
         if (gearWords != null && tryWords != null) for (String s1 : tryWords) y = wrap(s1, M + 8, y + 2, 23, c[6], w - 2 * M - 16, true);
         if (hud != null) y = wrap(hud.state, M + 8, y + 4, 28, c[6], w - 2 * M - 16, true);

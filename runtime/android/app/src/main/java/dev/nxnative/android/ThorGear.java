@@ -15,10 +15,13 @@ class ThorGear {
         final int[] spells = new int[14], items = new int[10], weapons = new int[6];   // weapons: left and right by turns
         final int[] at = {-1, -1, -1, -1};   // which is chosen of each box; -1 not known
         boolean sure;   // of the item
+        boolean noHorse, noSpirits, noGrace;   // what the game would refuse here
+        /** Whether the game would refuse this item now */
+        boolean refused(int id) { return noHorse && (id == 130 || id == 181) || noSpirits && spirits(id) || noGrace && id == 115; }
         int[] of(int box) { return box == SPELL ? spells : box == ITEM ? items : new int[] {weapons[box - 1], weapons[box + 1], weapons[box + 3]}; }
         /** What the box shows; 0 nothing */
         int id(int box) { int[] v = of(box); return at[box] >= 0 && at[box] < v.length ? v[at[box]] : 0; }
-        @Override public boolean equals(Object o) { return o instanceof Now && java.util.Arrays.equals(spells, ((Now) o).spells) && java.util.Arrays.equals(items, ((Now) o).items) && java.util.Arrays.equals(weapons, ((Now) o).weapons) && java.util.Arrays.equals(at, ((Now) o).at) && sure == ((Now) o).sure; }
+        @Override public boolean equals(Object o) { return o instanceof Now && java.util.Arrays.equals(spells, ((Now) o).spells) && java.util.Arrays.equals(items, ((Now) o).items) && java.util.Arrays.equals(weapons, ((Now) o).weapons) && java.util.Arrays.equals(at, ((Now) o).at) && sure == ((Now) o).sure && noHorse == ((Now) o).noHorse && noSpirits == ((Now) o).noSpirits && noGrace == ((Now) o).noGrace; }
         @Override public int hashCode() { return java.util.Arrays.hashCode(at); }
         /** The places in a box that hold something, the chosen one always among them */
         int[] full(int box) {
@@ -182,6 +185,7 @@ class ThorGear {
             byte[] m = magic(b, g, list - 0x120);
             if (m != null) { for (int i = 0; i < 14; i++) n.spells[i] = Math.max(0, i32(m, 0x10 + 8 * i)); n.at[SPELL] = i32(m, 0x80); } else no.append(" spells");
             problem = no.toString();
+            try { limits(n); } catch (IOException | RuntimeException e) { effects = -1; }   // nothing is grey then
             return n;
         } catch (IOException | RuntimeException e) { problem = " " + e; return null; }
     }
@@ -208,6 +212,58 @@ class ThorGear {
         } catch (IOException | RuntimeException e) { s.append(e); }
         return s.toString();
     }
+    // ---- what cannot be used here: read from the player and the world, by the game's own marks ----
+
+    static boolean spirits(int id) { return id >= 200000 && id < 264000 || id >= 2200000 && id < 2300000; }
+    private static final long WORLD = 0x4623660L; private static final int PLAYER = 0x1EB90;
+    private int effects = -1, next = 0x30, buddies = -1;
+    /** The effects on the player, in a list that names its owner; one of them (190) stops the whistle, one (4280) the memory of grace. And whether a summoning place is near */
+    private void limits(Now n) throws IOException {
+        long world = pointer(base + WORLD), me = pointer(world + PLAYER);
+        if (effects < 0) {
+            byte[] b = read(me + 0x100, 0x200);
+            for (int k = -1; k * 8 + 8 <= b.length && effects < 0; k++) { int o = k < 0 ? 0x78 : k * 8; long s = i64(b, o); if (!object(s)) continue; for (int nx : new int[] {0x30, 0x28, 0x38, 0x20, 0x40, 0x48}) { next = nx; java.util.HashSet<Integer> l = list(s, me); if (l != null && l.size() > 1) { effects = o + 0x100; break; } } }
+        }
+        if (effects >= 0) {
+            java.util.HashSet<Integer> on = list(pointer(me + effects), me);
+            if (on == null) effects = -1; else { n.noHorse = on.contains(190); n.noGrace = on.contains(4280); }
+        }
+        if (buddies >= 0 || (looks++ & 15) == 0) {
+            byte[] m = buddies < 0 ? null : manager(pointer(world + buddies), world);
+            if (m == null) { buddies = -1; byte[] b = read(world + PLAYER + 8, 0x200); for (int o = 0; o + 8 <= b.length && m == null; o += 8) { m = manager(i64(b, o), world); if (m != null) buddies = PLAYER + 8 + o; } }
+            if (m != null) n.noSpirits = m[0xB5] == 0 || m[0xB4] == 1;   // too far from one, or some are out already
+        }
+    }
+    private int looks;
+    private static boolean object(long p) { return p >= 0x10000 && p < 1L << 48 && (p & 7) == 0; }
+    private java.util.HashSet<Integer> list(long s, long me) {
+        if (!object(s)) return null;
+        try {
+            byte[] h = read(s, 0x18); if (i64(h, 0x10) != me) return null;
+            java.util.HashSet<Integer> on = new java.util.HashSet<>(); long e = i64(h, 8), was = 0; int left = 200;
+            if (e == 0) return on;
+            for (; e != 0 && left-- > 0; ) {
+                if (!object(e)) return null;
+                byte[] b = read(e, 0x60); int id = i32(b, 8); long row = i64(b, 0); if (id < 0 || id > 200000000 || row < 0x10000 || row >= 1L << 48) return null;
+                if (was != 0 && i64(b, next + 8) != was) return null;   // each names the one before
+                on.add(id); if (kind(id, row) == 433) on.add(190); was = e; e = i64(b, next);
+            }
+            return on;
+        } catch (IOException e) { return null; }
+    }
+    private final java.util.HashMap<Integer, Integer> kinds = new java.util.HashMap<>();
+    /** What an effect does, by its row in the game's tables: 433 stops the whistle, whatever its number */
+    private int kind(int id, long row) { Integer k = kinds.get(id); if (k == null) { try { byte[] b = read(row + 0x156, 2); k = b[0] & 255 | (b[1] & 255) << 8; } catch (IOException e) { k = 0; } if (kinds.size() > 500) kinds.clear(); kinds.put(id, k); } return k; }
+    private byte[] manager(long p, long world) {
+        if (!object(p)) return null;
+        try {
+            byte[] m = read(p, 0xF0); long set = i64(m, 0x30); if (set <= world || set > world + PLAYER) return null;   // the spirits' own place in the world
+            for (int i = 0xB4; i < 0xB9; i++) if (m[i] != 0 && m[i] != 1) return null;
+            int asked = i32(m, 0xE0), active = i32(m, 0xE4); return (asked <= 0 || spirits(asked)) && (active <= 0 || spirits(active)) ? m : null;
+        } catch (IOException e) { return null; }
+    }
+    String limitsState() { return (effects >= 0 ? "Torrent" : "") + (effects >= 0 && buddies >= 0 ? " and " : "") + (buddies >= 0 ? "spirits" : ""); }
+
     private static int seek(byte[] b, int[] w, int likely) {
         for (int k = -1; k * 4 < LEN; k++) { int o = k < 0 ? likely - FROM : k * 4; if (hands(b, o, w)) return o + FROM; }
         return -1;

@@ -227,6 +227,8 @@ String[] q = at.split(","); if (q.length == 3) try { gear.pick = Integer.parseIn
             }
             gear.base = data.base; list = data.listAt();
             ThorGear.Now n = gear.now(slots, list);
+            if (n != null && p != null && !ThorPanel.rides(p.block)) n.noHorse = true;
+            if (n != null) { String l = gear.limitsState(); if (!l.equals(panel.limits)) { panel.limits = l; changed = true; } }
             if (n != null && !n.equals(inHand)) { inHand = n; changed = true; }
             if (gear.learned && store.get("item-at", "").isEmpty()) { store.put("item-at", gear.pick + "," + gear.spot + "," + gear.plus); note("second screen: learned: " + gear.where()); }
             if (!gear.problem.equals(gearWas) && t > 25) {
