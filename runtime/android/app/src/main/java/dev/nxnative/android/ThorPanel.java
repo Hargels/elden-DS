@@ -24,7 +24,7 @@ final class ThorPanel {
     interface Art { boolean ready(); Bitmap tile(int key, boolean all); String state(); }
     Art art;
     /** The game's own bars and rune pictures, once read; null: the plain ones */
-    ThorHudArt hud; ThorGear.Now gear; boolean holding; String gearState = "", limits = ""; String[] gearWords, tryWords; boolean finding; int found;
+    ThorHudArt hud; ThorGear.Now gear; boolean holding; String gearState = "", limits = "", spirits = ""; String[] gearWords, tryWords; boolean finding; int found;
     private boolean wheel() { return store.on("wheel", true); }
     private boolean arts() { return hud != null && hud.ready && store.on("gamebars", true); }
     private boolean real() { return arts() && hud.bars(); }
@@ -833,6 +833,7 @@ final class ThorPanel {
         y = head("Game data", y);
         y = wrap(check, M + 8, y + 28, 28, c[6], w - 2 * M - 16, true);
         if (!gearState.isEmpty()) y = wrap(gearState + (limits.isEmpty() ? "" : ". Greys out: " + limits), M + 8, y + 4, 28, c[6], w - 2 * M - 16, true);
+        for (String s1 : spirits.split("\n")) if (!s1.isEmpty()) y = wrap(s1, M + 8, y + 2, 23, c[6], w - 2 * M - 16, true);
         if (gearWords != null) for (String s1 : gearWords) if (!s1.isEmpty()) y = wrap(s1, M + 8, y + 2, 23, c[6], w - 2 * M - 16, true);
         if (gearWords != null && tryWords != null) for (String s1 : tryWords) y = wrap(s1, M + 8, y + 2, 23, c[6], w - 2 * M - 16, true);
         if (hud != null) y = wrap(hud.state, M + 8, y + 4, 28, c[6], w - 2 * M - 16, true);

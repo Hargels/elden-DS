@@ -228,12 +228,24 @@ class ThorGear {
             java.util.HashSet<Integer> on = list(pointer(me + effects), me);
             if (on == null) effects = -1; else { n.noHorse = on.contains(190); n.noGrace = on.contains(4280); }
         }
-        if (buddies >= 0 || (looks++ & 15) == 0) {
+        if (buddies >= 0 || (looks++ & 15) == 0) try { ashes(n, world); } catch (IOException | RuntimeException e) { buddies = -1; spirits = "spirits: " + e; }
+    }
+    private void ashes(Now n, long world) throws IOException {
+        {
             byte[] m = buddies < 0 ? null : manager(pointer(world + buddies), world);
-            if (m == null) { buddies = -1; byte[] b = read(world + PLAYER + 8, 0x200); for (int o = 0; o + 8 <= b.length && m == null; o += 8) { m = manager(i64(b, o), world); if (m != null) buddies = PLAYER + 8 + o; } }
-            if (m != null) n.noSpirits = m[0xB5] == 0 || m[0xB4] == 1;   // too far from one, or some are out already
+            if (m == null) {
+                buddies = -1; int from = PLAYER - 0x800; byte[] b = read(world + from, 0x1000);
+                for (int k = -1; k * 8 + 8 <= b.length && m == null; k++) { int o = k < 0 ? PLAYER + 0x30 - from : k * 8; m = manager(i64(b, o), world); if (m != null) buddies = from + o; }
+                if (m == null) { StringBuilder s = new StringBuilder("spirits not found"); for (int o = PLAYER + 8 - from; o < PLAYER + 0x70 - from; o += 8) { long p = i64(b, o); if (!object(p) || p > world && p < world + 0x20000) continue; try { byte[] q = read(p, 0x60); s.append("\n").append(Integer.toHexString(from + o)).append(':'); for (int i = 0; i < 0x60; i += 4) s.append(' ').append(Integer.toHexString(i32(q, i))); } catch (IOException e) { /* the next */ } } spirits = s.toString(); }
+            }
+            if (m != null) {
+                int stone = i32(m, own + 8); boolean out = m[marks] == 1;
+                n.noSpirits = stone == 0 || stone == -1 || out;   // at no summoning place, or some are out already
+                spirits = "spirits " + Integer.toHexString(buddies) + " " + Integer.toHexString(own) + " " + Integer.toHexString(marks) + ": place " + stone + " " + i32(m, own + 12) + ", marks " + m[marks] + m[marks + 1] + m[marks + 2] + m[marks + 3] + m[marks + 4];
+            }
         }
     }
+    private int own, marks; String spirits = "";   // in the manager: the pointer to the spirits' own place in the world, the five marks; and all of it in words
     private int looks;
     private static boolean object(long p) { return p >= 0x10000 && p < 1L << 48 && (p & 7) == 0; }
     private java.util.HashSet<Integer> list(long s, long me) {
@@ -254,12 +266,22 @@ class ThorGear {
     private final java.util.HashMap<Integer, Integer> kinds = new java.util.HashMap<>();
     /** What an effect does, by its row in the game's tables: 433 stops the whistle, whatever its number */
     private int kind(int id, long row) { Integer k = kinds.get(id); if (k == null) { try { byte[] b = read(row + 0x156, 2); k = b[0] & 255 | (b[1] & 255) << 8; } catch (IOException e) { k = 0; } if (kinds.size() > 500) kinds.clear(); kinds.put(id, k); } return k; }
+    /** Its maps may be of another size here than on the PC: what lies between them is tried with each, and has to fit in full */
     private byte[] manager(long p, long world) {
-        if (!object(p)) return null;
+        if (!object(p) || p > world && p < world + 0x20000) return null;
         try {
-            byte[] m = read(p, 0xF0); long set = i64(m, 0x30); if (set <= world || set > world + PLAYER) return null;   // the spirits' own place in the world
-            for (int i = 0xB4; i < 0xB9; i++) if (m[i] != 0 && m[i] != 1) return null;
-            int asked = i32(m, 0xE0), active = i32(m, 0xE4); return (asked <= 0 || spirits(asked)) && (active <= 0 || spirits(active)) ? m : null;
+            byte[] m = read(p, 0x180);
+            for (int c = 0x18; c <= 0x60; c += 8) {
+                long set = i64(m, c); if (set <= world || set >= world + PLAYER || m[c - 8] != 0 && m[c - 8] != 1) continue;
+                for (int e = 0x10; e <= 0x40; e += 8) {
+                    int at = (c + 0x58 + e + 15 & ~15) + 0x14, ids = at + 0x14 + e; boolean fit = ids + 16 <= m.length && at + 5 <= m.length;
+                    for (int i = 0; i < 5 && fit; i++) fit = m[at + i] == 0 || m[at + i] == 1;
+                    if (!fit) continue;
+                    int asked = i32(m, ids), active = i32(m, ids + 4);
+                    if ((asked == -1 || asked == 0 || spirits(asked)) && (active == -1 || active == 0 || spirits(active)) && object(i64(m, ids + 8))) { own = c; marks = at; return m; }
+                }
+            }
+            return null;
         } catch (IOException e) { return null; }
     }
     String limitsState() { return (effects >= 0 ? "Torrent" : "") + (effects >= 0 && buddies >= 0 ? " and " : "") + (buddies >= 0 ? "spirits" : ""); }
