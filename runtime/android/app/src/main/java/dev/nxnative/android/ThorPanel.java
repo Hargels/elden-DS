@@ -935,6 +935,7 @@ final class ThorPanel {
         y = choices(new String[] {"Y (normal)", "X", "A", "B"}, USEKEY, store.num("usekey", 0), y, 4);
         button(M, y, w - M, y + 78, "Wrong pouch names? Tap to shuffle", null, ORDER, 0, false); y += 90;
         button(M, y, w - M, y + 78, "Clear dropped runes", null, CLEAR, 0, false); y += 90;
+        if (store.num("dropped", 0) > 0 || !store.gained.isEmpty()) y = wrap("Dropped " + commas(store.num("dropped", 0)) + (store.num("one-kill", 0) == 1 ? ", as much as one enemy gave" : "") + (store.gained.isEmpty() ? ". No runes since" : ". Since then " + store.gained), M + 8, y + 24, 28, c[6], w - 2 * M - 16, true);
         if (picture != null) { button(M, y, w - M, y + 78, "Line up the map picture again", null, REFIT, 0, false); y += 90; }
         y = head("Game data", y);
         y = wrap(check, M + 8, y + 28, 28, c[6], w - 2 * M - 16, true);

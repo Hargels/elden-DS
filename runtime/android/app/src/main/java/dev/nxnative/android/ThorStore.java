@@ -393,7 +393,10 @@ final class ThorStore {
     private boolean dead;
     int deaths;
     /** No character (a load, the title screen): the next reading starts afresh */
-    void away() { last = -1; }
+    void away() { last = -1; fresh = 0; }
+    private int fresh, upAt; private final int[] ups = new int[15];   // readings since the character came, and the last three seconds' gains
+    /** The gains while something lies dropped, for the settings page: how much, and how far from where the player died */
+    volatile String gained = "";
     private final Set<Integer> gains = new HashSet<>();   // what single kills brought: a drop of the same size can be mistaken for one
     /** How far the player is from what was dropped, -1 when that isn't known */
     private double off(ThorData.Place p) {
@@ -408,7 +411,7 @@ final class ThorStore {
         int dropped = num("dropped", 0);
         if (hp <= 0) {
             if (dead || last < 0) return 0;
-            dead = true; deaths++;
+            dead = true; deaths++; java.util.Arrays.fill(ups, 0); gained = "";
             put("one-kill", gains.contains(Math.max(last, runes)) ? 1 : 0); put("dropped", Math.max(last, runes));   // an older stain is gone with this death
             return 1;
         }
@@ -418,10 +421,18 @@ final class ThorStore {
             if (--alive == 0 && dropped > 0 && runes >= dropped) { put("dropped", 0); return 2; }
             return 0;
         }
-        // picked up: up by exactly what was dropped, and near where that was. More at once is a bigger enemy, unless right on the spot
-        int up = last < 0 ? 0 : runes - last; boolean got = false;
-        if (dropped > 0 && up >= dropped) { double d = off(p); got = up == dropped ? d < (num("one-kill", 0) == 1 ? 10 : 120) : d >= 0 && d < 5; }
-        if (up > 0 && !got && gains.size() < 2000) gains.add(up);
+        // picked up: up by exactly what was dropped, at once or within three seconds. That can only be mistaken for an enemy that gave as much before: then it has to be near where the
+        // player died. More than that counts right on the spot alone, where an enemy fell at the same moment
+        int up = last < 0 ? 0 : Math.max(0, runes - last); boolean got = false; fresh++;
+        ups[upAt = (upAt + 1) % ups.length] = up;
+        if (dropped > 0 && up > 0) {
+            double d = off(p); boolean kill = num("one-kill", 0) == 1; int sum = 0;
+            for (int k = 0; k < ups.length && !got; k++) { sum += ups[(upAt - k + ups.length) % ups.length]; got = sum == dropped ? !kill || d < 30 : sum > dropped && d >= 0 && d < 8; }
+            String[] was = gained.isEmpty() ? new String[0] : gained.split(", then "); StringBuilder g = new StringBuilder(); for (int k = Math.max(0, was.length - 3); k < was.length; k++) g.append(was[k]).append(", then ");
+            gained = g + "+" + up + (d < 0 ? "" : d > 9999 ? " (another map)" : " (" + Math.round(d) + " m)");
+        }
+        if (got) java.util.Arrays.fill(ups, 0);
+        if (up > 0 && !got && fresh > 25 && gains.size() < 2000) gains.add(up);   // not the count coming in as the character loads
         last = runes;
         if (got) put("dropped", 0);
         return got ? 2 : 0;
