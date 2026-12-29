@@ -259,7 +259,7 @@ String[] q = at.split(","); if (q.length == 3) try { gear.pick = Integer.parseIn
             if (f != null && l != null && l.flag != 0 && f.contains(l.flag) && store.following() == null) { store.lead(null); changed = true; }   // done: nothing to lead to
         }
         if (s != null && t % 50 == 7 && store.play(data.character())) ui.post(paint);
-        if (s != null && t % 5 == 3) synchronized (store) { String who = store.passing(p); if (who != null && say == null) { say = who; changed = true; } String next = store.along(p, flags); if (next != null) { say = say == null ? next : say + ". " + next; changed = true; if (panel.tab == ThorPanel.QUESTS) ui.post(paint); } }
+        if (s != null && t % 5 == 3) synchronized (store) { String who = store.passing(p); if (who != null && say == null) say = who; changed |= who != null || store.turned; String next = store.along(p, flags); if (next != null) { say = say == null ? next : say + ". " + next; changed = true; if (panel.tab == ThorPanel.QUESTS) ui.post(paint); } }
         if (s != null && t % 50 == 12) {
             HashSet<String> b = data.bag(now);
             if (b != null && store.found(data.character(), b)) ui.post(paint);

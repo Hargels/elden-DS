@@ -680,7 +680,7 @@ final class ThorPanel {
             button(w - side - 540, end - 94, w - side - 340, end - 26, "Lead me", null, LEAD, 0, false); button(w - side - 330, end - 94, w - side - 160, end - 26, "Remove", null, UNPIN, 0, false);
         } else if (person != null && store.around(mapArea, place == null ? 0 : place.x, place == null ? 0 : place.z).contains(person)) {
             card(side + 16, end - 112, w - side - 150, end - 16, edge, c[1], false);
-            write(person.hint(), side + 40, end - 70, 31, FOLK, 0, false, w - 2 * side - 420); write("Look around inside the circle", side + 40, end - 33, 28, c[6], 0, false, w - 2 * side - 420);
+            write(person.hint(), side + 40, end - 70, 31, person.in ? FOLK : c[5], 0, false, w - 2 * side - 420); write(person.in ? "Look around inside the circle" : "You left the circle", side + 40, end - 33, 28, c[6], 0, false, w - 2 * side - 420);
             button(w - side - 330, end - 98, w - side - 160, end - 30, "Hide", null, MET, 0, false);
         } else if (lead != null) {
             card(side + 16, end - 112, w - side - 150, end - 16, edge, c[1], false);
@@ -689,7 +689,7 @@ final class ThorPanel {
             write(lead.name, side + 104, end - 70, 32, c[4], 0, true, w - 2 * side - more); write(leadWords(lead), side + 104, end - 33, 29, c[5], 0, false, w - 2 * side - more);
             zone(side + 16, end - 112, w - side - more + 170, end - 16, LEAD, 3 << 20);
             if (path != null) {
-                button(w - side - 510, end - 98, w - side - 340, end - 30, "Skip", null, SKIP, 0, false);
+                button(w - side - 510, end - 98, w - side - 340, end - 30, lead.flag < 0 ? "Done" : "Skip", null, SKIP, 0, false);
                 int k = store.next(path, flags); String s = path.name + "   " + (k + 1) + " / " + path.stops.size(); face(27, false); float wide = Math.min(620, text.measureText(s)) + 40;
                 card(side + 16, end - 172, side + 16 + wide, end - 120, edge, c[1], false); write(s, side + 36, end - 137, 27, c[6], 0, false, 620);
             }
@@ -1218,7 +1218,7 @@ final class ThorPanel {
             case PATH: openPath = openPath == a ? -1 : a; break;
             case STOP: { ThorStore.Path q = store.paths.get(a >> 8); store.tick(q, a & 255, !store.ticked(q, a & 255)); if (store.following() == q) store.along(null, flags); break; }
             case GOPATH: { ThorStore.Path q = store.paths.get(a); if (store.following() == q) { store.follow(null, null); break; } if (store.next(q, flags) < 0) break; store.follow(q, flags); show(store.lead); break; }
-            case SKIP: { ThorStore.Path q = store.following(); if (q != null) { int k = store.next(q, flags); if (k >= 0) store.tick(q, k, true); store.follow(store.next(q, flags) < 0 ? null : q, flags); if (store.lead != null) show(store.lead); } break; }
+            case SKIP: { ThorStore.Path q = store.following(); if (q != null) { int k = store.next(q, flags); if (k >= 0) store.spoke(q, k); store.follow(store.next(q, flags) < 0 ? null : q, flags); if (store.lead != null) show(store.lead); } break; }
             case GFX: if (!testing()) host.graphics(3 - a); break;
             case FPS: if (!testing()) host.fps(CAPS[a]); break;
             case GEN: host.frameGen(a == 1); break;
@@ -1276,11 +1276,11 @@ final class ThorPanel {
     private static final int FOLK = 0xFF8FD3B6; private ThorStore.Person person;   // the circle that was tapped
     /** Someone is somewhere in here */
     private void circle(ThorStore.Person q, float end) {
-        float x = sx(q.cx), y = sy(q.cz, end), r = Math.max(34, q.r * zoom); boolean p = q == person;
-        fill.setColor(FOLK & 0xFFFFFF | (p ? 0x50000000 : 0x2C000000)); g.drawCircle(x, y, r, fill);
+        float x = sx(q.cx), y = sy(q.cz, end), r = Math.max(34, q.r * zoom); boolean p = q == person; int k = q.in ? FOLK : 0xFF8A8A86;   // grey once left
+        fill.setColor(k & 0xFFFFFF | (p ? 0x50000000 : q.in ? 0x2C000000 : 0x1C000000)); g.drawCircle(x, y, r, fill);
         int n = Math.max(14, Math.min(60, (int) (r * 0.32f)));
-        for (int i = 0; i < n; i++) { float a = x + (float) Math.cos(2 * Math.PI * i / n) * r, b = y + (float) Math.sin(2 * Math.PI * i / n) * r; fill.setColor(0xFF000000); g.drawCircle(a, b, 5.5f, fill); fill.setColor(FOLK); g.drawCircle(a, b, 3.8f, fill); }
-        write("?", x, y + 14, 40, 0xFF000000, 1, true, 0); write("?", x, y + 12, 38, FOLK, 1, true, 0);
+        for (int i = 0; i < n; i++) { float a = x + (float) Math.cos(2 * Math.PI * i / n) * r, b = y + (float) Math.sin(2 * Math.PI * i / n) * r; fill.setColor(0xFF000000); g.drawCircle(a, b, 5.5f, fill); fill.setColor(k); g.drawCircle(a, b, 3.8f, fill); }
+        write("?", x, y + 14, 40, 0xFF000000, 1, true, 0); write("?", x, y + 12, 38, k, 1, true, 0);
     }
     /** The path being followed: a line through its stops on this map, faint where it is done. Not over the leaps a gate or a lift makes */
     private void route(ThorStore.Path a, float end) {
