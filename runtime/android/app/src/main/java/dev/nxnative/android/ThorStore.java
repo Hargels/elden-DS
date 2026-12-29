@@ -205,7 +205,7 @@ final class ThorStore {
     // ---- people: a circle they are somewhere in, not where ----
 
     static final class Person { String name, sells; int area; float x, z, cx, cz, r; boolean rough, told;
-        volatile boolean live, dead; float lx, ly, lz; int by; double far;   // seen in the game: where, how long the player stood by them, how far off
+        volatile boolean live, dead; float lx, ly, lz; int by, stay; double far;   // seen in the game: where, how long the player stood by them, how far off
         volatile boolean in, shown;   // the player is in the circle; was in it and is still near
         String hint() { return sells.isEmpty() ? "Someone here has a story to tell" : "Someone here sells " + sells; } }
     final List<Person> people = new ArrayList<>();
@@ -236,8 +236,9 @@ final class ThorStore {
     }
     /** What to say when one comes near, or null; standing with someone counts as found */
     private Person whom(Stop s) { if (s.flag < 0) { String m = met(s); for (Person q : people) if (met(q).equals(m)) return q; } return null; }
-    private boolean sees; private final Set<String> knows = new HashSet<>();
-    private static String key(Person q) { return q.name.endsWith("Merchant") ? "Merchant" : q.name; }
+    private float stoodX, stoodZ; private boolean sees; private final Set<String> knows = new HashSet<>();
+    static String key(String n) { return n.endsWith("Merchant") ? "Merchant" : n.equals("Irina") ? "Hyetta" : n; }   // those the game does not tell apart
+    private static String key(Person q) { return key(q.name); }
     /** The game says who is around: then nobody counts as met without being there */
     private boolean watched(Person q) { return sees && knows.contains(key(q)); }
     /** Who the game has around the player; null when that can't be read */
@@ -246,11 +247,18 @@ final class ThorStore {
         for (Person q : people) {
             q.live = false; ThorFolk.Near n = null; double best = q.rough ? 260 : 160;
             if (sees && q.area == p.area && Math.hypot(q.x - p.x, q.z - p.z) < 500) for (ThorFolk.Near o : l) if (key(q).equals(o.name)) { double d = Math.hypot(o.x - q.x, o.z - q.z); if (d < best) { best = d; n = o; } }
-            if (n == null) { q.by = 0; continue; }
+            if (n == null) {   // not seen by name, but standing where they should be: beside someone who talks, or for a while
+                boolean near = sees && !q.rough && q.area == p.area && Math.hypot(q.x - p.x, q.z - p.z) < 40, one = false; q.dead = false;
+                if (near) for (ThorFolk.Near o : l) one |= o.name == null && o.id / 1000000 == 523 && !o.dead() && o.d < 4.5 && Math.abs(o.up) < 2.5;
+                q.by = 0; q.stay = one || near && Math.hypot(q.x - p.x, q.z - p.z) < 12 && Math.hypot(p.x - stoodX, p.z - stoodZ) < 1.5 ? q.stay + (one ? 2 : 1) : 0; if (q.stay >= 5) q.by = 2;
+                continue;
+            }
+            q.stay = 0;
             q.dead = n.dead(); if (q.dead) { q.by = 0; continue; }
             q.live = true; q.lx = n.x; q.ly = n.y; q.lz = n.z; q.far = n.d; q.by = n.d < 4.5 && Math.abs(n.up) < 2.5 ? q.by + 1 : 0;
             if (Math.hypot(q.lx - q.cx, q.lz - q.cz) > q.r - 12) { float dx = q.cx - q.x, dz = q.cz - q.z; q.r = 110; q.cx = q.lx + dx; q.cz = q.lz + dz; }   // the circle goes along
         }
+        if (p != null) { stoodX = p.x; stoodZ = p.z; }
     }
     boolean turned;   // a circle came, went or changed at the last look
     synchronized String passing(ThorData.Place p) {

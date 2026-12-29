@@ -16,7 +16,7 @@ final class ThorFolk {
     static final class Near { int id, hp, max; float x, y, z, up; double d; String name; boolean dead() { return max > 0 && hp <= 0; } }
 
     private static final long WORLD = 0x4623660L; private static final int PLAYER = 0x1EB90, MODULES = 0x190, HP = 0x160;
-    final HashMap<Integer, String> names = new HashMap<>();
+    final HashMap<Integer, String> names = new HashMap<>(); private final HashMap<Integer, String> kinds = new HashMap<>();   // by number, and by number without its last four digits
     private final String path; private RandomAccessFile mem; long base, size;
     private long world, player; private int list = -1, body = -1, spot = -1, who = 0x60; private long next; private int tries;
     private long[] sets = null;
@@ -26,7 +26,7 @@ final class ThorFolk {
     volatile String state = "Waiting for your character"; volatile List<Near> near = new ArrayList<>();
 
     ThorFolk(String path) { this.path = path; }
-    void names(List<String> lines) { for (String l : lines) { String[] p = l.split("\t"); if (p.length > 1) for (String i : p[1].split(",")) names.put(Integer.valueOf(i), p[0].endsWith("Merchant") ? "Merchant" : p[0]); } }
+    void names(List<String> lines) { for (String l : lines) { String[] p = l.split("\t"); if (p.length < 2) continue; String n = ThorStore.key(p[0]); for (String i : p[1].split(",")) names.put(Integer.valueOf(i), n); if (p.length > 2) for (String i : p[2].split(",")) kinds.put(Integer.valueOf(i), n); } }
     /** The list was read and its places follow the player's own */
     boolean sure() { return right >= 1; }
 
@@ -124,7 +124,7 @@ final class ThorFolk {
                 byte[] h = bytes(k, 0xA0); byte[] b = bytes(body(k) + spot, 12); seen++;
                 Near n = new Near(); n.id = i32(h, who);
                 if (!names.containsKey(n.id)) for (int o = 0x40; o < 0xA0; o += 4) if (names.containsKey(i32(h, o))) { who = o; n.id = i32(h, o); break; }
-                n.name = names.get(n.id); float dx = f32(b, 0) - x, dy = f32(b, 4) - y, dz = f32(b, 8) - z; if (!(Math.abs(dx) < 3000 && Math.abs(dy) < 3000 && Math.abs(dz) < 3000)) continue;
+                n.name = names.get(n.id); if (n.name == null) n.name = kinds.get(n.id / 10000); float dx = f32(b, 0) - x, dy = f32(b, 4) - y, dz = f32(b, 8) - z; if (!(Math.abs(dx) < 3000 && Math.abs(dy) < 3000 && Math.abs(dz) < 3000)) continue;
                 n.x = p.x + dx; n.y = p.y + dy; n.z = p.z + dz; n.up = dy; n.d = Math.sqrt(dx * dx + dz * dz);
                 byte[] q = bytes(pointer(pointer(k + MODULES)) + HP, 8); n.hp = i32(q, 0); n.max = i32(q, 4); r.add(n);
             } catch (IOException e) { /* came or went meanwhile */ }
