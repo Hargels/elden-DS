@@ -80,11 +80,11 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
         store = new ThorStore(dir);
         try {
             store.guide(a.getAssets().open("thor/quests.txt"), a.getAssets().open("thor/bosses.tsv"), a.getAssets().open("thor/graces.txt"), a.getAssets().open("thor/items.tsv"), a.getAssets().open("thor/icons.tsv"), a.getAssets().open("thor/weapons.tsv"));
-            store.lists(a.getAssets().open("thor/places.tsv"), a.getAssets().open("thor/collect.tsv")); store.ways(a.getAssets().open("thor/paths.tsv")); store.folk(a.getAssets().open("thor/people.tsv"));
+            store.lists(a.getAssets().open("thor/places.tsv"), a.getAssets().open("thor/collect.tsv")); store.ways(a.getAssets().open("thor/paths.tsv")); store.folk(a.getAssets().open("thor/people.tsv")); folk.names(ThorStore.lines(a.getAssets().open("thor/npcs.tsv")));
         } catch (IOException | RuntimeException e) { note("second screen: guide lists: " + e); }
         store.load();
         if (store.num("slots-from", 0) != 1) { store.put("slots-from", 1); store.put("pouch", 0); }   // the pouch was read two places off before: a shuffle made then no longer holds
-        panel = new ThorPanel(store, this); panel.press = press;
+        panel = new ThorPanel(store, this); panel.press = press; panel.folk = folk;
         try { panel.title = android.graphics.Typeface.createFromAsset(a.getAssets(), "thor/thor-title.ttf"); panel.body = android.graphics.Typeface.createFromAsset(a.getAssets(), "thor/thor-text.ttf"); }
         catch (RuntimeException e) { note("second screen: fonts: " + e); }   // the system's own then
         panel.speed = speed = new ThorSpeed(this);
@@ -178,6 +178,7 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
     private ThorData.Status status; private ThorData.Place place; private float lastX, lastZ, heading; private boolean moved;
     private int ticks, headArea;
     private static String memory = "/proc/self/mem"; private String gearWas = null;
+    private final ThorFolk folk = new ThorFolk(memory);
     private ThorGear gear, picker; private ThorGear.Now inHand; private volatile int list = -1;
 
     private final Runnable saver = new Runnable() { @Override public void run() { try { store.save(); } catch (IOException e) { note("second screen: not saved: " + e); } } };
@@ -195,7 +196,7 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
         int t = ticks++;
         if (t % 5 == 0 && data.base == 0 && data.findBase(logs, born)) { note("second screen: status on"); ui.postDelayed(kept, 5000); }
         ThorData.Status s = data.status();
-        ThorData.Place p = join.feed(s == null || s.hp <= 0 ? null : data.place(now));
+        ThorData.Place raw = s == null || s.hp <= 0 ? null : data.place(now), p = join.feed(raw);
         String say = null;
         boolean changed = s == null ? status != null : !s.same(status);
         synchronized (store) {
@@ -259,6 +260,9 @@ String[] q = at.split(","); if (q.length == 3) try { gear.pick = Integer.parseIn
             if (f != null && l != null && l.flag != 0 && f.contains(l.flag) && store.following() == null) { store.lead(null); changed = true; }   // done: nothing to lead to
         }
         if (s != null && t % 50 == 7 && store.play(data.character())) ui.post(paint);
+        if (t % 5 == 3) try { folk.base = data.base; folk.size = data.size; folk.look(raw, p, now); store.seen(folk.sure() ? folk.near : null, folk.names.values(), p); if (panel.tab == ThorPanel.STATS) ui.post(paint);
+            if (t % 150 == 3 && t > 300) try (java.io.FileWriter w = new java.io.FileWriter(new File(store.dir, "people-report.txt"))) { w.write(folk.report()); } catch (IOException e) { /* only for looking into */ }
+        } catch (RuntimeException e) { folk.state = "Error: " + e; store.seen(null, folk.names.values(), p); }
         if (s != null && t % 5 == 3) synchronized (store) { String who = store.passing(p); if (who != null && say == null) say = who; changed |= who != null || store.turned; String next = store.along(p, flags); if (next != null) { say = say == null ? next : say + ". " + next; changed = true; if (panel.tab == ThorPanel.QUESTS) ui.post(paint); } }
         if (s != null && t % 50 == 12) {
             HashSet<String> b = data.bag(now);

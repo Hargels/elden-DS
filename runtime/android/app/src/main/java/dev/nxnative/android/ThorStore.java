@@ -32,7 +32,8 @@ final class ThorStore {
     static final class Stop { int flag, area; float x, z; boolean rough; String name; }
     static final class Path { String name, note; final List<Stop> stops = new ArrayList<>(); }
     /** Where the map leads: key is a boss's flag (0 for other things), block the map block it is in when that has a frame of its own */
-    static final class Lead { int area, flag, block; float x, z; boolean rough; String name; }
+    static final class Lead { int area, flag, block; float x, z, y = Float.NaN;   // y: how high, where the game shows it
+        boolean rough; String name; }
     /** One area's ground: 32 m cells walked near, pins, and how the user's picture lies on it (metres to picture: scale, then offsets) */
     static final class Area { final HashSet<Long> cells = new HashSet<>(); final List<Pin> pins = new ArrayList<>(); float scale, dx, dz; boolean dirty; }
 
@@ -158,6 +159,8 @@ final class ThorStore {
     /** The first stop still to do, or -1 */
     int next(Path a, Set<Integer> flags) { boolean[] d = done(a, flags); for (int k = 0; k < d.length; k++) if (!d[k]) return k; return -1; }
     synchronized void tick(Path a, int k, boolean on) { if (on ? ticks.add(mark(a, k)) : ticks.remove(mark(a, k))) dirty = true; }
+    /** Taken back by the player: someone counts as not met either */
+    synchronized void untick(Path a, int k) { tick(a, k, false); Stop s = a.stops.get(k); if (s.flag < 0 && ticks.remove(met(s))) dirty = true; ticks.remove("point" + met(s).substring(3)); if (here == k) here = -1; }
     boolean ticked(Path a, int k) { return ticks.contains(mark(a, k)); }
     Path following() { String n = get("path", ""); if (!n.isEmpty()) for (Path a : paths) if (a.name.equals(n)) return a; return null; }
     /** Starts a path, or with null leaves the one being followed */
@@ -165,7 +168,7 @@ final class ThorStore {
         put("path", a == null ? "" : a.name); int k = a == null ? -1 : next(a, flags); lead(k < 0 ? null : to(a.stops.get(k)));
     }
     private Lead to(Stop s) {
-        Lead l = new Lead(); l.area = s.area; l.x = s.x; l.z = s.z; l.rough = s.rough; l.flag = s.flag; l.block = block(s.flag); l.name = s.flag < 0 ? "Speak to " + s.name : s.flag > 0 && on("hidebosses", false) ? "A boss" : s.name; return l;
+        Lead l = new Lead(); l.area = s.area; l.x = s.x; l.z = s.z; l.rough = s.rough; Person q = whom(s); if (q != null && q.live) { l.x = q.lx; l.z = q.lz; l.y = q.ly; l.rough = false; } l.flag = s.flag; l.block = block(s.flag); l.name = s.flag < 0 ? "Speak to " + s.name : s.flag > 0 && on("hidebosses", false) ? "A boss" : s.name; return l;
     }
     static final float NEAR = 40;
     private int here = -1, still; private float hereX, hereZ;   // the stop where someone is being talked to: done once the player stood a while, as one does to talk, or walked off
@@ -181,9 +184,9 @@ final class ThorStore {
         Path a = following(); if (a == null || flags == null || !played) return null;
         int k = next(a, flags);
         if (here != k) here = -1;
-        else if (here >= 0 && p != null) { Stop s = a.stops.get(k); double d = Math.hypot(s.x - p.x, s.z - p.z);
-            still = Math.hypot(hereX - p.x, hereZ - p.z) < 1.5 && !(s.rough && d < 9) ? still + 1 : 0; hereX = p.x; hereZ = p.z;   // a rough spot is the grace near by: sitting there is not talking
-            if (s.area != p.area || d > near(s) + (s.rough ? 0 : 20) || still >= (s.rough ? 6 : 4) && (s.rough || d < 30)) { spoke(a, k, p); here = -1; k = next(a, flags); } }
+        else if (here >= 0 && p != null) { Stop s = a.stops.get(k); Person q = whom(s); boolean known = q != null && (q.live || watched(q)); double d = Math.hypot(s.x - p.x, s.z - p.z);
+            still = Math.hypot(hereX - p.x, hereZ - p.z) < 1.5 ? still + 1 : 0; hereX = p.x; hereZ = p.z;
+            if (s.area != p.area || d > near(s) + (s.rough ? 0 : 20) && !(q != null && q.live && q.far < 60) || (known ? q.by >= 2 : !s.rough && still >= 4 && d < 30)) { spoke(a, k, p); here = -1; k = next(a, flags); } }
         if (p != null && here < 0) for (int i = k; i >= 0 && i < a.stops.size() && a.stops.get(i).flag <= 0; i++) {   // what comes before the next boss: whichever was come by
             Stop s = a.stops.get(i); if (s.area != p.area || Math.hypot(s.x - p.x, s.z - p.z) >= near(s)) continue;
             boolean again = false; for (int j = 0; i > k && j < i; j++) again |= a.stops.get(j).x == s.x && a.stops.get(j).z == s.z; if (again) continue;   // here once more only after what lies between
@@ -191,14 +194,18 @@ final class ThorStore {
             k = next(a, flags); break;
         }
         if (k < 0) { put("path", ""); lead(null); return "Path finished: " + a.name; }
-        Stop s = a.stops.get(k); Lead l = lead;
-        if (l != null && l.x == s.x && l.z == s.z && l.area == s.area && l.name.equals(to(s).name)) return null;
-        lead(to(s)); return "Next: " + lead.name;
+        Stop s = a.stops.get(k); Lead l = lead, t = to(s);
+        if (l != null && l.area == t.area && l.name.equals(t.name) && l.flag == t.flag && (Math.hypot(l.x - s.x, l.z - s.z) < 300)) {   // the same one: they may have walked, or be seen at last
+            if (Math.hypot(l.x - t.x, l.z - t.z) > 4 || l.rough != t.rough) lead(t); else l.y = t.y;
+            return null;
+        }
+        lead(t); return "Next: " + lead.name;
     }
 
     // ---- people: a circle they are somewhere in, not where ----
 
     static final class Person { String name, sells; int area; float x, z, cx, cz, r; boolean rough, told;
+        volatile boolean live, dead; float lx, ly, lz; int by; double far;   // seen in the game: where, how long the player stood by them, how far off
         volatile boolean in, shown;   // the player is in the circle; was in it and is still near
         String hint() { return sells.isEmpty() ? "Someone here has a story to tell" : "Someone here sells " + sells; } }
     final List<Person> people = new ArrayList<>();
@@ -214,8 +221,8 @@ final class ThorStore {
     /** Someone found: from now on a point on the map, once (one that was removed stays away). Who is only roughly known stands where the player does */
     private void mark(Person q, ThorData.Place p) {
         String k = "point" + met(q).substring(3); if (ticks.contains(k)) return;
-        boolean by = p != null && p.area == q.area && Math.hypot(q.x - p.x, q.z - p.z) < 200; if (q.rough && !by) return;
-        ticks.add(k); dirty = true; float x = q.rough ? p.x : q.x, z = q.rough ? p.z : q.z; String n = flat(q.sells.isEmpty() ? q.name : q.name + ", sells " + q.sells);
+        boolean by = p != null && p.area == q.area && Math.hypot(q.x - p.x, q.z - p.z) < 200; if (q.rough && !by && !q.live) return;
+        ticks.add(k); dirty = true; float x = q.live ? q.lx : q.rough ? p.x : q.x, z = q.live ? q.lz : q.rough ? p.z : q.z; String n = flat(q.sells.isEmpty() ? q.name : q.name + ", sells " + q.sells);
         for (Pin o : area(q.area).pins) if (o.kind == PIN_FOLK && o.name.equals(n) && Math.hypot(o.x - x, o.z - z) < 200) return;   // another character met them there
         pin(q.area, PIN_FOLK, x, z, n);
     }
@@ -224,10 +231,27 @@ final class ThorStore {
     /** The circles to show: those walked into and not left far behind, of people not found yet */
     List<Person> around(int area, float x, float z) {
         List<Person> l = new ArrayList<>(); if (!on("people", true)) return l;
-        for (Person q : people) if (q.shown && q.area == area && !ticks.contains(met(q))) l.add(q);
+        for (Person q : people) if (q.shown && !q.dead && q.area == area && !ticks.contains(met(q))) l.add(q);
         return l;
     }
     /** What to say when one comes near, or null; standing with someone counts as found */
+    private Person whom(Stop s) { if (s.flag < 0) { String m = met(s); for (Person q : people) if (met(q).equals(m)) return q; } return null; }
+    private boolean sees; private final Set<String> knows = new HashSet<>();
+    private static String key(Person q) { return q.name.endsWith("Merchant") ? "Merchant" : q.name; }
+    /** The game says who is around: then nobody counts as met without being there */
+    private boolean watched(Person q) { return sees && knows.contains(key(q)); }
+    /** Who the game has around the player; null when that can't be read */
+    synchronized void seen(List<ThorFolk.Near> l, java.util.Collection<String> names, ThorData.Place p) {
+        sees = l != null && p != null; if (knows.isEmpty()) knows.addAll(names);
+        for (Person q : people) {
+            q.live = false; ThorFolk.Near n = null; double best = q.rough ? 260 : 160;
+            if (sees && q.area == p.area && Math.hypot(q.x - p.x, q.z - p.z) < 500) for (ThorFolk.Near o : l) if (key(q).equals(o.name)) { double d = Math.hypot(o.x - q.x, o.z - q.z); if (d < best) { best = d; n = o; } }
+            if (n == null) { q.by = 0; continue; }
+            q.dead = n.dead(); if (q.dead) { q.by = 0; continue; }
+            q.live = true; q.lx = n.x; q.ly = n.y; q.lz = n.z; q.far = n.d; q.by = n.d < 4.5 && Math.abs(n.up) < 2.5 ? q.by + 1 : 0;
+            if (Math.hypot(q.lx - q.cx, q.lz - q.cz) > q.r - 12) { float dx = q.cx - q.x, dz = q.cz - q.z; q.r = 110; q.cx = q.lx + dx; q.cz = q.lz + dz; }   // the circle goes along
+        }
+    }
     boolean turned;   // a circle came, went or changed at the last look
     synchronized String passing(ThorData.Place p) {
         if (p == null || !played) return null; String say = null;
@@ -236,8 +260,8 @@ final class ThorStore {
             double d = q.area != p.area ? 1e9 : Math.hypot(q.cx - p.x, q.cz - p.z); boolean in = d < q.r, shown = in || q.shown && d < q.r + 150;
             turned |= in != q.in || shown != q.shown; q.in = in; q.shown = shown;
             if (!in || !on("people", true)) continue;
-            if (!q.rough && Math.hypot(q.x - p.x, q.z - p.z) < 20) { int n = ticks.size(); found(q, p); turned |= ticks.size() != n; continue; }
-            if (ticks.contains(met(q))) continue;
+            if (q.live || watched(q) ? q.by >= 2 : !q.rough && Math.hypot(q.x - p.x, q.z - p.z) < 20) { int n = ticks.size(); found(q, p); turned |= ticks.size() != n; continue; }
+            if (q.dead || ticks.contains(met(q))) continue;
             if (!q.told) { q.told = true; if (say == null) say = q.hint(); }
         }
         return say;
