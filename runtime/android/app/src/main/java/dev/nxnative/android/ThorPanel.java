@@ -1300,17 +1300,17 @@ final class ThorPanel {
         return (l.rough ? "About " : "") + commas((int) (l.rough ? Math.round(d / 50) * 50 : Math.round(d / 10) * 10)) + " m " + WINDS[(int) Math.round(Math.atan2(dx, dz) / Math.PI * 4 + 8) % 8] + (l.block != 0 ? ", then inside" : high);
     }
     private static final int FOLK = 0xFF8FD3B6; private ThorStore.Person person;   // the circle that was tapped
-    private static final int[] WARMTH = {0xFFEF4A3A, 0xFFF5933C, 0xFFF2D35A, 0xFF62D3B4, 0xFF5E9BEA}; private static final float[] AWAY = {8, 22, 45, 80, 130};
-    /** From blue, far off, to red, right there; the plain green where only the area is known */
+    private static final int[] WARMTH = {0xFF3FD46A, 0xFFA6DB4A, 0xFFF2D35A, 0xFFF5933C, 0xFFEF4A3A}; private static final float[] AWAY = {8, 22, 45, 80, 130};
+    /** From red, far off, to green, right there; blue where only the area is known */
     static int warmth(double d) {
-        if (d < 0) return FOLK; if (d <= AWAY[0]) return WARMTH[0];
+        if (d < 0) return 0xFF86B6F2; if (d <= AWAY[0]) return WARMTH[0];
         for (int i = 1; i < AWAY.length; i++) if (d < AWAY[i]) return mix(WARMTH[i - 1], WARMTH[i], (float) ((AWAY[i] - d) / (AWAY[i] - AWAY[i - 1])));
         return WARMTH[4];
     }
     /** The same in words, and whether to look up or down once near */
     static String nearness(ThorStore.Person q, ThorData.Place p) {
         double d = q.off(p); if (d < 0) return "Look around inside the circle"; float up = q.up(p);
-        String s = d < 12 ? "Very close" : d < 33 ? "Hot" : d < 62 ? "Warm" : d < 105 ? "Cool" : "Cold";
+        String s = d < 12 ? "Very close" : d < 33 ? "Close" : d < 62 ? "Getting close" : d < 105 ? "Not close yet" : "Far";
         return d < 62 && Math.abs(up) > 4 ? s + (up > 0 ? ". They are higher up" : ". They are lower down") : s;
     }
     /** Someone is somewhere in here */
