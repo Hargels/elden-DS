@@ -94,6 +94,7 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
         if (store.on("cool", false)) { store.put("cool", 0); store.put("cool-gpu", 1); }   // test6 had this one alone
         for (ThorCool.Option o : cool.options) o.result = store.get("result-cool-" + o.key, "");
         boolean cooled = false; for (ThorCool.Option o : cool.options) cooled |= store.on("cool-" + o.key, false);
+        fxStart(); touch = SystemClock.uptimeMillis();
         panel.ask = !cooled && !store.on("cool-asked", false);
         ctl = new File(a.getExternalFilesDir(null), "ctl.txt");   // GameActivity's DM_CTL
         driverState();
@@ -268,6 +269,7 @@ String[] q = at.split(","); if (q.length == 3) try { gear.pick = Integer.parseIn
             HashSet<String> b = data.bag(now);
             if (b != null && store.found(data.character(), b)) ui.post(paint);
         }
+        fx(s != null && p != null, now);
         status = s; place = p;
         if (t % 50 == 49) saver.run();
         if (s != null && ++seen == 100) ThorDriver.good(game);   // twenty seconds in the world: this driver works
@@ -308,7 +310,7 @@ String[] q = at.split(","); if (q.length == 3) try { gear.pick = Integer.parseIn
             }
             // the map: twice a second while walking, once with cooler running; what the player touches redraws at once
             draw |= late;
-            if (draw && panel.tab == ThorPanel.MAP && say == null && now - drawn < (store.on("cool-gpu", false) ? 950 : 450)) { late = true; draw = false; }
+            if (draw && panel.tab == ThorPanel.MAP && say == null && now - drawn < (store.on("cool-gpu", false) || smart ? 950 : 450)) { late = true; draw = false; }
             if (draw && !panel.dim) { drawn = now; late = false; view.invalidate(); }
         }
     }
@@ -338,6 +340,8 @@ String[] q = at.split(","); if (q.length == 3) try { gear.pick = Integer.parseIn
         if (n.level >= 0) p += "   " + n.level + "%   " + n.battery + "\u00B0C";
         panel.perf = p;
         panel.stats.add(n, live ? f[0] : -1, live ? f[5] : -1);
+        if (live) pace(f[0]);
+        if (store.on("rest", false) && !panel.dim && !panel.ask && SystemClock.uptimeMillis() - touch > 60000 && !speed.running() && !cool.running()) { panel.dim = true; redraw(); }
         int chip = n.chip; double w = n.watts;
         if (chip > 0) { peak = Math.max(peak, chip); warmth = warmth == 0 ? chip : warmth * 0.98 + chip * 0.02; }
         if (w > 0) drawnWatts = drawnWatts == 0 ? w : drawnWatts * 0.95 + w * 0.05;
@@ -351,7 +355,7 @@ String[] q = at.split(","); if (q.length == 3) try { gear.pick = Integer.parseIn
     // ---- heat ----
 
     private ThorCool cool; private final ThorCool.Sensors sensors = new ThorCool.Sensors(new File("/sys/class/thermal"));
-    private int peak; private double warmth, drawnWatts;
+    private int peak; private double warmth, drawnWatts; private long touch;
 
     /** A second's readings, on the data thread; those only the Stats page shows are left out while it is closed */
     private ThorStats.Now sample() {
@@ -411,12 +415,44 @@ String[] q = at.split(","); if (q.length == 3) try { gear.pick = Integer.parseIn
             ui.postDelayed(this, 60000);
         }
     };
-    @Override public void coolSend(String line) { send(line); }
+    @Override public void coolSend(String line) {
+        if (!line.startsWith("env THOR_SMART=")) { send(line); return; }
+        smart = line.endsWith("=1"); pace.reset(); send(cool.options[0].line(smart || !cool.running() && store.on("cool-gpu", false)));
+    }
+    private final ThorPace pace = new ThorPace(); private volatile boolean smart;
+    /** A second's frame rate: the GPU is held at full speed only where that keeps frames from dropping */
+    private void pace(float fps) { if (smart && panel.status != null && !speed.running() && pace.feed(fps, panel.cap)) send(cool.options[0].line(!pace.full)); }
+
+    // ---- effects switched off ----
+
+    private final ThorFx fx = new ThorFx(memory, new ThorFx.Host() {
+        @Override public void field(int f, int i) { ThorScreen.this.field(f, i); }
+        @Override public void restore() { ui.post(new Runnable() { @Override public void run() { ThorScreen.this.restore(); } }); }
+    });
+    private int fxWait; private long fxTried;
+    @Override public void effect(int i) { ThorFx.Effect e = fx.effects[i]; boolean off = !store.on("fx-" + e.key, false); store.put("fx-" + e.key, off ? 1 : 0); fx.want(e, off); redraw(); }
+    /** The choices of an earlier run; let go when the game ended twice right after they were made */
+    private void fxStart() {
+        boolean bad = store.num("fx-tries", 0) >= 2; if (bad) store.put("fx-tries", 0);
+        for (ThorFx.Effect e : fx.effects) { if (bad) { store.put("fx-" + e.key, 0); e.state = "Turned off by itself: the game closed right after"; } e.want = store.on("fx-" + e.key, false); }
+        panel.fx = fx;
+    }
+    private void fx(boolean world, long now) {
+        if (!world || speed.running() || cool.running()) { if (!fx.busy()) { fxWait = 0; return; } } else fxWait++;
+        if (fxWait < 25 && !fx.busy()) return;   // five seconds in the world first
+        fx.base = data.base; String s; try { s = Native.erQuality(0); } catch (UnsatisfiedLinkError e) { return; }
+        boolean was = fx.busy(); fx.tick(s, now);
+        if (!was && fx.busy()) { store.put("fx-tries", store.num("fx-tries", 0) + 1); fxTried = now; saver.run(); }
+        else if (fxTried > 0 && !fx.busy() && now - fxTried > 15000) { fxTried = 0; store.put("fx-tries", 0); }
+        if (was && !fx.busy()) for (ThorFx.Effect e : fx.effects) if (!e.want && store.on("fx-" + e.key, false)) store.put("fx-" + e.key, 0);
+    }
     @Override public void cool(int i) { ThorCool.Option o = cool.options[i]; set(o, !store.on("cool-" + o.key, false)); }
     @Override public void coolFirst(int answer) { store.put("cool-asked", 1); for (ThorCool.Option o : cool.options) if (ThorCool.chosen(o, answer)) set(o, true); }
     private void set(ThorCool.Option c, boolean on) {
-        store.put("cool-" + c.key, on ? 1 : 0); send(c.line(on));
-        if (on && c.key.equals("gpu") && store.on("speed-clock", false)) { store.put("speed-clock", 0); for (ThorSpeed.Option o : speed.options) if (o.key.equals("clock")) send(o.send(false)); }   // the opposite wish
+        store.put("cool-" + c.key, on ? 1 : 0); coolSend(c.line(on));
+        if (on && c.key.equals("gpu") && store.on("cool-smart", false)) set(cool.options[3], false);
+        if (on && c.key.equals("smart") && store.on("cool-gpu", false)) { store.put("cool-gpu", 0); coolSend(c.line(true)); }
+        if (on && (c.key.equals("gpu") || c.key.equals("smart")) && store.on("speed-clock", false)) { store.put("speed-clock", 0); for (ThorSpeed.Option o : speed.options) if (o.key.equals("clock")) send(o.send(false)); }   // the opposite wish
     }
     @Override public void coolTest() {
         if (panel.place == null) { cool.status = "Load your character first, then try again"; return; }
@@ -514,7 +550,7 @@ String[] q = at.split(","); if (q.length == 3) try { gear.pick = Integer.parseIn
     @Override public void option(int i) {
         ThorSpeed.Option o = speed.options[i]; boolean on = !store.on("speed-" + o.key, false);
         store.put("speed-" + o.key, on ? 1 : 0); send(o.send(on));
-        if (on && o.key.equals("clock") && store.on("cool-gpu", false)) set(cool.options[0], false);
+        if (on && o.key.equals("clock")) for (int k = 0; k < 4; k += 3) if (store.on("cool-" + cool.options[k].key, false)) { set(cool.options[k], false); send(o.send(true)); }
     }
     @Override public void lighter() {
         String base = indices();
@@ -731,8 +767,8 @@ String[] q = at.split(","); if (q.length == 3) try { gear.pick = Integer.parseIn
         ThorGear.Now n = panel.gear;
         if (box == ThorGear.ITEM && n != null && n.refused(place >= 0 ? n.items[place] : n.id(box)) && now - touched < FORCE) return;   // crossed out: a tap costs no time; a rest on it uses it all the same, should the mark be wrong
         player = p;
+        if (box == ThorGear.LEFT || box == ThorGear.RIGHT) { next(box, place); return; }   // weapons are changed here, not swung
         boolean other = place >= 0 && (n == null || n.at[box] != place);
-        if (other && (box == ThorGear.LEFT || box == ThorGear.RIGHT)) { select(box, place); return; }   // drawing another weapon takes its own time
         if (box == ThorGear.ITEM && n != null && panel.stock.left(place >= 0 ? n.items[place] : n.id(box), panel.counts) == ThorStock.OUT) { panel.say("None left", now); redraw(); return; }
         int key = button(box, place); if (key == 0) return;
         if (other && !choose(box, place)) { panel.say("Could not pick that one", now); redraw(); return; }
@@ -749,16 +785,25 @@ String[] q = at.split(","); if (q.length == 3) try { gear.pick = Integer.parseIn
         int p = pad(); if (p == -1 || !press.idle()) return;
         player = p; turnBox = box; turnTo = place; turns = 0; ui.removeCallbacks(turner); turner.run();
     }
+    /** The next weapon of a hand, or the one at place. Tapped again before it is drawn: the one after */
+    private void next(int box, int place) {
+        ThorGear.Now n = panel.gear; int[] f = n == null || n.at[box] < 0 ? new int[0] : n.full(box);
+        if (f.length < 2) { tap(WHEEL + box, box == ThorGear.LEFT ? KeyEvent.KEYCODE_DPAD_LEFT : KeyEvent.KEYCODE_DPAD_RIGHT, 90); return; }   // one weapon: the game's own change, to the bare hand and back
+        int from = turnBox == box && SystemClock.uptimeMillis() < turning ? turnTo : n.at[box], to = f[0];
+        if (place >= 0) to = place; else for (int i = 0; i < f.length; i++) if (f[i] == from) to = f[(i + 1) % f.length];
+        turnBox = box; turnTo = to; turns = 0; turning = SystemClock.uptimeMillis() + 1400; ui.removeCallbacks(turner); turner.run();
+    }
+    private long turning;
     /** Weapons change the game's own way, for the character has to draw them: one press, a look at what is in hand, another only if that was not it */
     private final Runnable turner = new Runnable() {
         @Override public void run() {
             ThorGear.Now n = panel.gear;
-            if (window == null || n == null || n.at[turnBox] == turnTo || ++turns > 3) return;
+            if (window == null || n == null || n.at[turnBox] == turnTo || ++turns > 4) return;
             if (press.idle()) tap(WHEEL + turnBox, turnBox == ThorGear.LEFT ? KeyEvent.KEYCODE_DPAD_LEFT : KeyEvent.KEYCODE_DPAD_RIGHT, 90);
             ui.postDelayed(this, 700);
         }
     };
-    /** A finger resting on a weapon or a spell holds its button: to block, or to charge */
+    /** A finger resting on a spell holds its button: to charge */
     private int holdBox;
     private final Runnable holder = new Runnable() {
         @Override public void run() {
@@ -767,7 +812,7 @@ String[] q = at.split(","); if (q.length == 3) try { gear.pick = Integer.parseIn
             player = p; panel.holding = true; heldKey = k; keys.key(k, true); redraw();
         }
     };
-    @Override public void rest(int box) { holdBox = box; ui.removeCallbacks(holder); if (box != ThorGear.ITEM) ui.postDelayed(holder, 240); }
+    @Override public void rest(int box) { holdBox = box; ui.removeCallbacks(holder); if (box == ThorGear.SPELL) ui.postDelayed(holder, 240); }
     @Override public void release() { ui.removeCallbacks(holder); if (heldKey != 0) keys.key(heldKey, false); heldKey = 0; if (panel != null) panel.holding = false; }
 
     @Override public void act(int what) {
@@ -805,7 +850,7 @@ String[] q = at.split(","); if (q.length == 3) try { gear.pick = Integer.parseIn
         @Override protected void onDraw(Canvas c) { int n = c.save(); try { panel.draw(c, SystemClock.uptimeMillis()); } catch (RuntimeException e) { c.restoreToCount(n); fault("draw", e); } }
         @Override public boolean onTouchEvent(MotionEvent e) { try { return touched(e); } catch (RuntimeException x) { fault("touch", x); return true; } }
         private boolean touched(MotionEvent e) {
-            int a = e.getActionMasked(); if (a == MotionEvent.ACTION_DOWN || a == MotionEvent.ACTION_POINTER_DOWN) touched = SystemClock.uptimeMillis();
+            int a = e.getActionMasked(); touch = SystemClock.uptimeMillis(); if (a == MotionEvent.ACTION_DOWN || a == MotionEvent.ACTION_POINTER_DOWN) touched = SystemClock.uptimeMillis();
             float spread = e.getPointerCount() > 1 ? (float) Math.hypot(e.getX(0) - e.getX(1), e.getY(0) - e.getY(1)) : 0;
             if (a == MotionEvent.ACTION_DOWN) panel.touch(0, e.getX(), e.getY(), 0);
             else if (a == MotionEvent.ACTION_POINTER_DOWN && panel.also(e.getX(e.getActionIndex()), e.getY(e.getActionIndex()))) return true;   // a second thumb on another button

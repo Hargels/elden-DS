@@ -19,7 +19,7 @@ Made for and tried on one AYN Thor Max. Other Thor models and other dual-screen 
 
 ## What it does
 
-- **Quick slots:** your spell, weapons and items as the game shows them. Tap to use, slide to pick, hold a weapon or spell to block or charge.
+- **Quick slots:** your spell, weapons and items as the game shows them. Tap an item or spell to use it, tap a weapon to change to the next one, slide to pick, hold a spell to charge it.
 - **Warnings:** an item turns red at the edges on its last use and fully red when it is out. Torrent, spirit ashes and Memory of Grace are crossed out where the game does not allow them.
 - **Live map** with your position, graces and your own pins.
 - **Status:** HP, FP, stamina, runes and dropped runes.

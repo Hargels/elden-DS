@@ -44,7 +44,8 @@ final class ThorPanel {
         itemPics.put(key, b); return b;
     }
     interface Host { void act(int action); void use(int box, int place); void select(int box, int place); void rest(int box); void release(); void learn(); void graphics(int preset); void fps(int cap); void frameGen(boolean on); void redraw(); void pickImage();
-        void test(boolean costs); void option(int i); void driver(boolean asterwake); void threads(boolean on); void lighter(); void cool(int i); void coolTest(); void coolFirst(int answer); }
+        void test(boolean costs); void option(int i); void driver(boolean asterwake); void threads(boolean on); void lighter(); void cool(int i); void coolTest(); void coolFirst(int answer); void effect(int i); }
+    ThorFx fx;
     boolean ask;   // the one question of the first start, in place of the pages
     ThorSpeed speed; ThorCool cool; String heat = ""; boolean driverOn, driverNow, threadsOn; String driverInfo = "";
 
@@ -244,8 +245,8 @@ final class ThorPanel {
 
     private static final int TAB = 1, OFF = 2, ACT = 3, EDIT = 4, SLOTS = 5, ADD = 6, PICK = 7, RENAME = 8, LEFT = 9, RIGHT = 10, DELETE = 11, DONE = 12, ZOOM = 13, FOLLOW = 14, PIN = 15,
             PICTURE = 16, UNPIN = 17, SIDE = 18, QUEST = 19, STEP = 20, REGION = 21, BOSS = 22, GFX = 23, FPS = 24, GEN = 25, THEME = 26, TOGGLE = 27, NOTE = 28, NOTENEW = 29, NOTEDEL = 30,
-            KEY = 31, MAPAREA = 32, ORDER = 33, FITOFF = 34, REFIT = 35, CLEAR = 36, PAGE = 37, TEST = 38, OPTION = 39, DRIVER = 40, THREADS = 41, LIGHTER = 42, COOL = 43, COOLTEST = 44, BOX = 45, USEKEY = 46, ASK = 47, LEAD = 48, LEADOFF = 49, THING = 50, GROUP = 51, SPOT = 52, SPOTS = 53, LEFTONLY = 54, PATH = 55, STOP = 56, GOPATH = 57, SKIP = 58, MET = 59, FOLKS = 60;
-    private static final String[] TOGGLES = {"notes", "large", "hidebosses", "slim", "hidemap", "gamebars", "slowpouch", "wheel", "people"};
+            KEY = 31, MAPAREA = 32, ORDER = 33, FITOFF = 34, REFIT = 35, CLEAR = 36, PAGE = 37, TEST = 38, OPTION = 39, DRIVER = 40, THREADS = 41, LIGHTER = 42, COOL = 43, COOLTEST = 44, BOX = 45, USEKEY = 46, ASK = 47, LEAD = 48, LEADOFF = 49, THING = 50, GROUP = 51, SPOT = 52, SPOTS = 53, LEFTONLY = 54, PATH = 55, STOP = 56, GOPATH = 57, SKIP = 58, MET = 59, FOLKS = 60, EFFECT = 61;
+    private static final String[] TOGGLES = {"notes", "large", "hidebosses", "slim", "hidemap", "gamebars", "slowpouch", "wheel", "people", "rest"};
 
     void draw(Canvas canvas, long now) {
         synchronized (store) {
@@ -278,7 +279,7 @@ final class ThorPanel {
         header("Run cooler?", "");
         float y = wrap("Lower temperatures and longer battery. Pick what matters most to you:", M + 8, TOP + 34, 33, c[5], w - 2 * M - 16, true), b = h - FOOT - 24;
         float foot = b - 62, gap = 16, tall = (foot - y - 2 * gap) / 3;
-        int some = 0, all = 0; for (ThorCool.Option o : cool.options) { if (ThorCool.chosen(o, 1)) some++; if (o.there()) all++; }
+        int some = 0, all = 0; for (ThorCool.Option o : cool.options) { if (ThorCool.chosen(o, 1)) some++; if (ThorCool.chosen(o, 2)) all++; }
         String[] s = {"Cooler and steady", "Coolest", "No thanks"};
         String[][] n = {{"Turns on " + some + " of the " + all + " cooling options.", "On a Thor Max: about 74\u00B0C, steady 30 fps"}, {"Turns on all " + all + " cooling options.", "On a Thor Max: low to mid 60s \u00B0C, but slight fps dips"}, {"Leaves them all off.", "Runs hotter and uses more battery"}};
         for (int i = 0; i < 3; i++, y += tall + gap) {
@@ -490,14 +491,15 @@ final class ThorPanel {
         int[] full = gear == null || gear.at[box] < 0 ? new int[0] : gear.full(box); int n = full.length, all = gear == null || n == 0 ? 0 : gear.of(box).length;
         boolean pulled = box == slideBox; float d = pulled ? slide : 0;
         if (n == 0) { slot(x, low, 1, box, 0, false, held(BOX, box)); zone(x - bw / 2, low - bh, x + bw / 2, low, BOX, box | 15 << 4); return; }
-        int side = box == ThorGear.ITEM || pulled ? Math.min(3, n - 1) : 0, here = at(full, box), near = Math.round(d);
+        int side = box == ThorGear.ITEM || box == ThorGear.SPELL || pulled ? Math.min(3, n - 1) : 0, here = at(full, box), near = Math.round(d);
         for (int far = side + 1; far >= 0; far--) for (int s = -1; s <= 1; s += 2) {   // the furthest first
             if (far == 0 && s == 1) continue;
             int k = near + s * far; float o = k - d; if (Math.abs(o) > side + 0.5f && far > 0) continue;
             int place = full[turn(here + k, n)]; float[] p = spot(o); float l = x + p[0] - bw * p[1] / 2, r = x + p[0] + bw * p[1] / 2;
             if (r < 0 || l > w) continue;
-            boolean chosen = far == 0; slot(x + p[0], low, p[1], box, gear.of(box)[place], !chosen, chosen && !pulled && (held(BOX, box | 15 << 4) || press != null && press.has(100 + box)));
-            if (!pulled) zone(l, low - bh * p[1], r, low, BOX, box | (chosen ? 15 : place) << 4);
+            float foot = box == ThorGear.SPELL ? low - bh + bh * p[1] : low;   // spells hang from the top, over the weapons
+            boolean chosen = far == 0; slot(x + p[0], foot, p[1], box, gear.of(box)[place], !chosen, chosen && !pulled && (held(BOX, box | 15 << 4) || press != null && press.has(100 + box)));
+            if (!pulled) zone(l, foot - bh * p[1], r, foot, BOX, box | (chosen ? 15 : place) << 4);
         }
     }
     /** One box: dark glass, a thin frame brighter above and below with a small point in the middle, and what it holds */
@@ -527,7 +529,7 @@ final class ThorPanel {
     private void box(float l, float t, float r, float b, Bitmap p) { box.set(l, t, r, b); g.drawBitmap(p, null, box, image); }
 
     boolean resting(int box) { return down != null && down.id == BOX && (down.arg & 15) == box && down.arg >> 4 == 15 && slideBox < 0; }
-    /** A finger on the quick slots: a tap uses, a pull to the side picks, resting holds the button */
+    /** A finger on the quick slots: a tap uses an item or a spell and changes a weapon, a pull to the side picks, resting charges a spell */
     private void slots(int action, float x) {
         int box = down.arg & 15, place = down.arg >> 4;
         if (action == 2) {
@@ -926,7 +928,7 @@ final class ThorPanel {
         y = head("Theme", y);
         y = choices(THEMES, THEME, store.num("theme", 0), y, 3);
         y = head("Second screen", y);
-        String[] s = {"Notes page", "Larger text", "Hide names of bosses you have not beaten", "Smaller status, bigger buttons", "Hide map areas I have not walked through", "Bars, icons and item pictures from the game", "Slower pouch buttons, if one also swaps your item", "Quick slots on Home (off: the old buttons)", "Circles on the map for people worth finding"}; boolean[] or = {true, false, false, false, false, true, false, true, true};
+        String[] s = {"Notes page", "Larger text", "Hide names of bosses you have not beaten", "Smaller status, bigger buttons", "Hide map areas I have not walked through", "Bars, icons and item pictures from the game", "Slower pouch buttons, if one also swaps your item", "Quick slots on Home (off: the old buttons)", "Circles on the map for people worth finding", "Go dark after a minute without a touch"}; boolean[] or = {true, false, false, false, false, true, false, true, true, false};
         for (int i = 0; i < s.length; i++) y = tick(y, s[i], null, store.on(TOGGLES[i], or[i]), TOGGLE, i, TOP, end);
         y += 10;
         y = head("Button that uses items in the game", y);
@@ -967,7 +969,13 @@ final class ThorPanel {
         }
         if (!busy) {
             if (!cool.status.isEmpty()) y = wrap(cool.status, M + 8, y + 30, 28, c[6], room, true) - 4;
-            y += 6; button(M, y, w - M, y + 96, "Measure and keep what saves power", "about 5 minutes, unplugged", COOLTEST, 0, false); y += 110;
+            y += 6; button(M, y, w - M, y + 96, "Measure and keep what saves power", "about 7 minutes, unplugged", COOLTEST, 0, false); y += 110;
+        }
+        if (fx != null) {
+            y = head("Switch effects off", y);
+            if (!fx.problem.isEmpty()) y = wrap(fx.problem, M + 8, y + 26, 28, c[6], room, true) - 4;
+            for (int i = 0; i < fx.effects.length; i++) { ThorFx.Effect e = fx.effects[i]; y = tick(y, e.name, e.state.isEmpty() ? e.note.isEmpty() ? "On in the game" : e.note : e.state, store.on("fx-" + e.key, false), EFFECT, i, TOP, end); }
+            y += 8;
         }
         y = head("Speed options", y);
         for (int i = 0; i < speed.options.length; i++) {
@@ -1071,7 +1079,7 @@ final class ThorPanel {
         if (n.busy >= 0) { f.add("CPU use"); f.add(String.format(Locale.US, "%.1f cores", n.busy)); }
         if (n.gpuMhz > 0) { f.add("GPU speed"); f.add(n.gpuMhz + " MHz"); }
         f.add("Frame rate cap"); f.add(cap > 0 ? String.valueOf(cap) : "60");
-        int on = 0, there = 0; for (ThorCool.Option o : cool.options) if (o.there()) { there++; if (store.on("cool-" + o.key, false)) on++; }
+        int on = 0, there = 0; for (ThorCool.Option o : cool.options) if (o.there()) { if (ThorCool.chosen(o, 2)) there++; if (store.on("cool-" + o.key, false)) on++; }
         f.add("Cooler running"); f.add(on + " of " + there + " on");
         float line = Math.min(54, (b - y - 20) / (f.size() / 2)), size = Math.min(29, line * 0.74f), at = y + (b - y - line * (f.size() / 2)) / 2;
         for (int i = 0; i < f.size(); i += 2, at += line) { write(f.get(i), x + 22, at + line / 2 + size * 0.36f, size, c[6], 0, false, half * 0.5f); write(f.get(i + 1), w - M - 22, at + line / 2 + size * 0.36f, size, c[5], 2, false, half * 0.48f); }
@@ -1226,6 +1234,7 @@ final class ThorPanel {
             case SPOT: toggle(store.places.get(a >> 8).list.get(a & 255).key()); break;
             case LEFTONLY: store.put("itemsleft", store.on("itemsleft", false) ? 0 : 1); break;
             case LEAD: lead(a); break;
+            case EFFECT: host.effect(a); break;
             case FOLKS: folks = a == 1; break;
             case LEADOFF: store.follow(null, null); break;
             case MET: if (person != null) { if (a == 1) store.found(person, place); else store.meet(person); } person = null; break;
