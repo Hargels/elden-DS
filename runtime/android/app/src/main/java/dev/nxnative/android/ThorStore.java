@@ -207,6 +207,10 @@ final class ThorStore {
     static final class Person { String name, sells; int area; float x, z, cx, cz, r; boolean rough, told;
         volatile boolean live, dead; float lx, ly, lz; int by, stay; double far;   // seen in the game: where, how long the player stood by them, how far off
         volatile boolean in, shown;   // the player is in the circle; was in it and is still near
+        /** How far the player is, height too where the game shows it; -1 where only the area is known */
+        double off(ThorData.Place p) { if (p == null || p.area != area || rough && !live) return -1; double d = Math.hypot((live ? lx : x) - p.x, (live ? lz : z) - p.z); return live ? Math.hypot(d, ly - p.y) : d; }
+        /** How much higher they are, 0 when not known */
+        float up(ThorData.Place p) { return live && p != null ? ly - p.y : 0; }
         String hint() { return sells.isEmpty() ? "Someone here has a story to tell" : "Someone here sells " + sells; } }
     final List<Person> people = new ArrayList<>();
     void folk(InputStream in) throws IOException {

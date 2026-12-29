@@ -682,7 +682,7 @@ final class ThorPanel {
             button(w - side - 540, end - 94, w - side - 340, end - 26, "Lead me", null, LEAD, 0, false); button(w - side - 330, end - 94, w - side - 160, end - 26, "Remove", null, UNPIN, 0, false);
         } else if (person != null && store.around(mapArea, place == null ? 0 : place.x, place == null ? 0 : place.z).contains(person)) {
             card(side + 16, end - 112, w - side - 150, end - 16, edge, c[1], false);
-            write(person.hint(), side + 40, end - 70, 31, person.in ? FOLK : c[5], 0, false, w - 2 * side - 610); write(person.in ? "Look around inside the circle" : "You left the circle", side + 40, end - 33, 28, c[6], 0, false, w - 2 * side - 610);
+            write(person.hint(), side + 40, end - 70, 31, person.in ? warmth(person.off(place)) : c[5], 0, false, w - 2 * side - 610); write(person.in ? nearness(person, place) : "You left the circle", side + 40, end - 33, 28, c[6], 0, false, w - 2 * side - 610);
             button(w - side - 330, end - 98, w - side - 160, end - 30, "Hide", null, MET, 0, false); if (person.in) button(w - side - 520, end - 98, w - side - 340, end - 30, "Found", null, MET, 1, false);
         } else if (lead != null) {
             card(side + 16, end - 112, w - side - 150, end - 16, edge, c[1], false);
@@ -1300,10 +1300,23 @@ final class ThorPanel {
         return (l.rough ? "About " : "") + commas((int) (l.rough ? Math.round(d / 50) * 50 : Math.round(d / 10) * 10)) + " m " + WINDS[(int) Math.round(Math.atan2(dx, dz) / Math.PI * 4 + 8) % 8] + (l.block != 0 ? ", then inside" : high);
     }
     private static final int FOLK = 0xFF8FD3B6; private ThorStore.Person person;   // the circle that was tapped
+    private static final int[] WARMTH = {0xFFEF4A3A, 0xFFF5933C, 0xFFF2D35A, 0xFF62D3B4, 0xFF5E9BEA}; private static final float[] AWAY = {8, 22, 45, 80, 130};
+    /** From blue, far off, to red, right there; the plain green where only the area is known */
+    static int warmth(double d) {
+        if (d < 0) return FOLK; if (d <= AWAY[0]) return WARMTH[0];
+        for (int i = 1; i < AWAY.length; i++) if (d < AWAY[i]) return mix(WARMTH[i - 1], WARMTH[i], (float) ((AWAY[i] - d) / (AWAY[i] - AWAY[i - 1])));
+        return WARMTH[4];
+    }
+    /** The same in words, and whether to look up or down once near */
+    static String nearness(ThorStore.Person q, ThorData.Place p) {
+        double d = q.off(p); if (d < 0) return "Look around inside the circle"; float up = q.up(p);
+        String s = d < 12 ? "Very close" : d < 33 ? "Hot" : d < 62 ? "Warm" : d < 105 ? "Cool" : "Cold";
+        return d < 62 && Math.abs(up) > 4 ? s + (up > 0 ? ". They are higher up" : ". They are lower down") : s;
+    }
     /** Someone is somewhere in here */
     private void circle(ThorStore.Person q, float end) {
-        float x = sx(q.cx), y = sy(q.cz, end), r = Math.max(34, q.r * zoom); boolean p = q == person; int k = q.in ? FOLK : 0xFF8A8A86;   // grey once left
-        fill.setColor(k & 0xFFFFFF | (p ? 0x50000000 : q.in ? 0x2C000000 : 0x1C000000)); g.drawCircle(x, y, r, fill);
+        float x = sx(q.cx), y = sy(q.cz, end), r = Math.max(34, q.r * zoom); boolean p = q == person; int k = q.in ? warmth(q.off(place)) : 0xFF8A8A86;   // grey once left
+        fill.setColor(k & 0xFFFFFF | (p ? 0x60000000 : q.in ? 0x46000000 : 0x1C000000)); g.drawCircle(x, y, r, fill);
         int n = Math.max(14, Math.min(60, (int) (r * 0.32f)));
         for (int i = 0; i < n; i++) { float a = x + (float) Math.cos(2 * Math.PI * i / n) * r, b = y + (float) Math.sin(2 * Math.PI * i / n) * r; fill.setColor(0xFF000000); g.drawCircle(a, b, 5.5f, fill); fill.setColor(k); g.drawCircle(a, b, 3.8f, fill); }
         write("?", x, y + 14, 40, 0xFF000000, 1, true, 0); write("?", x, y + 12, 38, k, 1, true, 0);
