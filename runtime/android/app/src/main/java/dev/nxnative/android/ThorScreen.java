@@ -80,6 +80,7 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
         store = new ThorStore(dir);
         try {
             store.guide(a.getAssets().open("thor/quests.txt"), a.getAssets().open("thor/bosses.tsv"), a.getAssets().open("thor/graces.txt"), a.getAssets().open("thor/items.tsv"), a.getAssets().open("thor/icons.tsv"), a.getAssets().open("thor/weapons.tsv"));
+            store.lists(a.getAssets().open("thor/places.tsv"), a.getAssets().open("thor/collect.tsv"));
         } catch (IOException | RuntimeException e) { note("second screen: guide lists: " + e); }
         store.load();
         if (store.num("slots-from", 0) != 1) { store.put("slots-from", 1); store.put("pouch", 0); }   // the pouch was read two places off before: a shuffle made then no longer holds
@@ -254,6 +255,12 @@ String[] q = at.split(","); if (q.length == 3) try { gear.pick = Integer.parseIn
                 }
                 flags = f; changed = true;
             }
+            ThorStore.Lead l = store.lead;
+            if (f != null && l != null && l.flag != 0 && f.contains(l.flag)) { store.lead(null); changed = true; }   // done: nothing to lead to
+        }
+        if (s != null && t % 50 == 12) {
+            HashSet<String> b = data.bag(now);
+            if (b != null && store.found(data.character(), b)) ui.post(paint);
         }
         status = s; place = p;
         if (t % 50 == 49) saver.run();
@@ -316,7 +323,7 @@ String[] q = at.split(","); if (q.length == 3) try { gear.pick = Integer.parseIn
         seconds++;
         panel.message = data.blocked() ? "Status is unavailable in this build" : "Status appears once you are in the world";
         panel.check = "Status " + word(panel.status != null) + "  \u00B7  Map position " + word(data.positionFound()) + "  \u00B7  Bosses and graces " + word(data.flagsFound())
-                + "  \u00B7  Pouch and items " + word(data.itemsFound())
+                + "  \u00B7  Pouch and items " + word(data.itemsFound()) + "  \u00B7  Bag " + data.bagWords
                 + "  \u00B7  Game map " + (tiles == null ? "off" : tiles.ready() ? "on" : tiles.state());
         float[] f = new float[6];
         boolean live = false;
