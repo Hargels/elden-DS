@@ -394,14 +394,22 @@ final class ThorStore {
     int deaths;
     /** No character (a load, the title screen): the next reading starts afresh */
     void away() { last = -1; }
+    private final Set<Integer> gains = new HashSet<>();   // what single kills brought: a drop of the same size can be mistaken for one
+    /** How far the player is from what was dropped, -1 when that isn't known */
+    private double off(ThorData.Place p) {
+        if (p == null) return -1; boolean any = false;
+        for (java.util.Map.Entry<Integer, Area> a : areas.entrySet()) for (Pin q : a.getValue().pins) if (q.kind == PIN_DEATH) { any = true; if (a.getKey() == p.area) return Math.hypot(q.x - p.x, q.z - p.z); }
+        return any ? 1e9 : -1;
+    }
+    int runes(int hp, int runes) { return runes(hp, runes, null); }
     /** One reading of the character. Returns 1 at a death, 2 when the dropped runes are back (or were never lost), else 0 */
-    int runes(int hp, int runes) {
+    synchronized int runes(int hp, int runes, ThorData.Place p) {
         if (runes < 0) return 0;
         int dropped = num("dropped", 0);
         if (hp <= 0) {
             if (dead || last < 0) return 0;
             dead = true; deaths++;
-            put("dropped", Math.max(last, runes));   // an older stain is gone with this death
+            put("one-kill", gains.contains(Math.max(last, runes)) ? 1 : 0); put("dropped", Math.max(last, runes));   // an older stain is gone with this death
             return 1;
         }
         if (dead) { dead = false; alive = 10; }
@@ -410,7 +418,10 @@ final class ThorStore {
             if (--alive == 0 && dropped > 0 && runes >= dropped) { put("dropped", 0); return 2; }
             return 0;
         }
-        boolean got = dropped > 0 && last >= 0 && runes - last >= dropped;
+        // picked up: up by exactly what was dropped, and near where that was. More at once is a bigger enemy, unless right on the spot
+        int up = last < 0 ? 0 : runes - last; boolean got = false;
+        if (dropped > 0 && up >= dropped) { double d = off(p); got = up == dropped ? d < (num("one-kill", 0) == 1 ? 10 : 120) : d >= 0 && d < 5; }
+        if (up > 0 && !got && gains.size() < 2000) gains.add(up);
         last = runes;
         if (got) put("dropped", 0);
         return got ? 2 : 0;

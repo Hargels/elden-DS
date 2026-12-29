@@ -202,7 +202,7 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
         synchronized (store) {
             if (s == null) store.away();
             else {
-                int e = store.runes(s.hp, s.runes);
+                int e = store.runes(s.hp, s.runes, p != null ? p : place);
                 if (e == 1) {
                     int lost = store.num("dropped", 0);
                     ThorData.Place at = p != null ? p : place;
