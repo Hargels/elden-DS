@@ -653,7 +653,7 @@ final class ThorPanel {
         for (ThorStore.Pin p : a.pins) {
             float x = sx(p.x), y = sy(p.z, end);
             if (x < -40 || x > w + 40 || y < -40 || y > end + 40) continue;
-            int k = p.kind == ThorStore.PIN_GRACE ? GRACE : p.kind == ThorStore.PIN_BOSS ? HP : p.kind == ThorStore.PIN_DEATH ? DEATH : MINE;
+            int k = p.kind == ThorStore.PIN_GRACE ? GRACE : p.kind == ThorStore.PIN_BOSS ? HP : p.kind == ThorStore.PIN_DEATH ? DEATH : p.kind == ThorStore.PIN_FOLK ? FOLK : MINE;
             float r = p == chosen ? 21 : 15;
             if (p.kind == ThorStore.PIN_DEATH && piece(ThorHudArt.DROPPED, x, y, p == chosen ? 74 : 58)) continue;
             if (p.kind == ThorStore.PIN_GRACE && piece(ThorHudArt.GRACE, x, y, p == chosen ? 78 : 60)) continue;
@@ -680,8 +680,8 @@ final class ThorPanel {
             button(w - side - 540, end - 94, w - side - 340, end - 26, "Lead me", null, LEAD, 0, false); button(w - side - 330, end - 94, w - side - 160, end - 26, "Remove", null, UNPIN, 0, false);
         } else if (person != null && store.around(mapArea, place == null ? 0 : place.x, place == null ? 0 : place.z).contains(person)) {
             card(side + 16, end - 112, w - side - 150, end - 16, edge, c[1], false);
-            write(person.hint(), side + 40, end - 70, 31, person.in ? FOLK : c[5], 0, false, w - 2 * side - 420); write(person.in ? "Look around inside the circle" : "You left the circle", side + 40, end - 33, 28, c[6], 0, false, w - 2 * side - 420);
-            button(w - side - 330, end - 98, w - side - 160, end - 30, "Hide", null, MET, 0, false);
+            write(person.hint(), side + 40, end - 70, 31, person.in ? FOLK : c[5], 0, false, w - 2 * side - 610); write(person.in ? "Look around inside the circle" : "You left the circle", side + 40, end - 33, 28, c[6], 0, false, w - 2 * side - 610);
+            button(w - side - 330, end - 98, w - side - 160, end - 30, "Hide", null, MET, 0, false); if (person.in) button(w - side - 520, end - 98, w - side - 340, end - 30, "Found", null, MET, 1, false);
         } else if (lead != null) {
             card(side + 16, end - 112, w - side - 150, end - 16, edge, c[1], false);
             icon(ThorIcons.LOCK, side + 62, end - 64, 56, GRACE, SOLID, 0);
@@ -1214,11 +1214,11 @@ final class ThorPanel {
             case LEFTONLY: store.put("itemsleft", store.on("itemsleft", false) ? 0 : 1); break;
             case LEAD: lead(a); break;
             case LEADOFF: store.follow(null, null); break;
-            case MET: if (person != null) store.meet(person); person = null; break;
+            case MET: if (person != null) { if (a == 1) store.found(person, place); else store.meet(person); } person = null; break;
             case PATH: openPath = openPath == a ? -1 : a; break;
             case STOP: { ThorStore.Path q = store.paths.get(a >> 8); store.tick(q, a & 255, !store.ticked(q, a & 255)); if (store.following() == q) store.along(null, flags); break; }
             case GOPATH: { ThorStore.Path q = store.paths.get(a); if (store.following() == q) { store.follow(null, null); break; } if (store.next(q, flags) < 0) break; store.follow(q, flags); show(store.lead); break; }
-            case SKIP: { ThorStore.Path q = store.following(); if (q != null) { int k = store.next(q, flags); if (k >= 0) store.spoke(q, k); store.follow(store.next(q, flags) < 0 ? null : q, flags); if (store.lead != null) show(store.lead); } break; }
+            case SKIP: { ThorStore.Path q = store.following(); if (q != null) { int k = store.next(q, flags); if (k >= 0) store.spoke(q, k, place); store.follow(store.next(q, flags) < 0 ? null : q, flags); if (store.lead != null) show(store.lead); } break; }
             case GFX: if (!testing()) host.graphics(3 - a); break;
             case FPS: if (!testing()) host.fps(CAPS[a]); break;
             case GEN: host.frameGen(a == 1); break;

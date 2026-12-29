@@ -18,7 +18,7 @@ import java.util.Set;
 final class ThorStore {
     static final class Button { String name; int act; Button(String name, int act) { this.name = name; this.act = act; } }
     static final class Pin { int kind; float x, z; String name; }
-    static final int PIN_MINE = 0, PIN_GRACE = 1, PIN_BOSS = 2, PIN_DEATH = 3;
+    static final int PIN_MINE = 0, PIN_GRACE = 1, PIN_BOSS = 2, PIN_DEATH = 3, PIN_FOLK = 4;
     static final class Quest { String name, start, warning; final List<String> steps = new ArrayList<>(); final List<Integer> flags = new ArrayList<>(); }
     static final class Region { String name; final List<Boss> bosses = new ArrayList<>(); }
     /** area 0: not known where; rough: only the 256 m square is */
@@ -170,7 +170,11 @@ final class ThorStore {
     static final float NEAR = 40;
     private int here = -1, still; private float hereX, hereZ;   // the stop where someone is being talked to: done once the player stood a while, as one does to talk, or walked off
     /** Done with someone: on the path, and their circle goes too */
-    synchronized void spoke(Path a, int k) { tick(a, k, true); if (a.stops.get(k).flag < 0 && ticks.add(met(a.stops.get(k)))) dirty = true; }
+    synchronized void spoke(Path a, int k, ThorData.Place p) {
+        tick(a, k, true); Stop s = a.stops.get(k); if (s.flag >= 0) return;
+        if (ticks.add(met(s))) dirty = true;
+        for (Person q : people) if (met(q).equals(met(s))) { mark(q, p); return; }
+    }
     private static float near(Stop s) { return s.rough ? 130 : NEAR; }
     /** Follows the player along the path: what to say when the way moves on, or null */
     synchronized String along(ThorData.Place p, Set<Integer> flags) {
@@ -179,7 +183,7 @@ final class ThorStore {
         if (here != k) here = -1;
         else if (here >= 0 && p != null) { Stop s = a.stops.get(k); double d = Math.hypot(s.x - p.x, s.z - p.z);
             still = Math.hypot(hereX - p.x, hereZ - p.z) < 1.5 && !(s.rough && d < 9) ? still + 1 : 0; hereX = p.x; hereZ = p.z;   // a rough spot is the grace near by: sitting there is not talking
-            if (s.area != p.area || d > near(s) + (s.rough ? 0 : 20) || still >= (s.rough ? 6 : 4) && (s.rough || d < 30)) { spoke(a, k); here = -1; k = next(a, flags); } }
+            if (s.area != p.area || d > near(s) + (s.rough ? 0 : 20) || still >= (s.rough ? 6 : 4) && (s.rough || d < 30)) { spoke(a, k, p); here = -1; k = next(a, flags); } }
         if (p != null && here < 0) for (int i = k; i >= 0 && i < a.stops.size() && a.stops.get(i).flag <= 0; i++) {   // what comes before the next boss: whichever was come by
             Stop s = a.stops.get(i); if (s.area != p.area || Math.hypot(s.x - p.x, s.z - p.z) >= near(s)) continue;
             boolean again = false; for (int j = 0; i > k && j < i; j++) again |= a.stops.get(j).x == s.x && a.stops.get(j).z == s.z; if (again) continue;   // here once more only after what lies between
@@ -207,6 +211,15 @@ final class ThorStore {
     }
     private String met(Person x) { return "met\t" + who + "\t" + x.area + "," + (int) x.x + "," + (int) x.z + "\t" + x.name; }
     private String met(Stop s) { return "met\t" + who + "\t" + s.area + "," + (int) s.x + "," + (int) s.z + "\t" + s.name; }
+    /** Someone found: from now on a point on the map, once (one that was removed stays away). Who is only roughly known stands where the player does */
+    private void mark(Person q, ThorData.Place p) {
+        String k = "point" + met(q).substring(3); if (ticks.contains(k)) return;
+        boolean by = p != null && p.area == q.area && Math.hypot(q.x - p.x, q.z - p.z) < 200; if (q.rough && !by) return;
+        ticks.add(k); dirty = true; float x = q.rough ? p.x : q.x, z = q.rough ? p.z : q.z; String n = flat(q.sells.isEmpty() ? q.name : q.name + ", sells " + q.sells);
+        for (Pin o : area(q.area).pins) if (o.kind == PIN_FOLK && o.name.equals(n) && Math.hypot(o.x - x, o.z - z) < 200) return;   // another character met them there
+        pin(q.area, PIN_FOLK, x, z, n);
+    }
+    synchronized void found(Person q, ThorData.Place p) { meet(q); mark(q, p); }
     synchronized void meet(Person x) { if (ticks.add(met(x))) dirty = true; }
     /** The circles to show: those walked into and not left far behind, of people not found yet */
     List<Person> around(int area, float x, float z) {
@@ -222,8 +235,9 @@ final class ThorStore {
         for (Person q : people) {
             double d = q.area != p.area ? 1e9 : Math.hypot(q.cx - p.x, q.cz - p.z); boolean in = d < q.r, shown = in || q.shown && d < q.r + 150;
             turned |= in != q.in || shown != q.shown; q.in = in; q.shown = shown;
-            if (!in || ticks.contains(met(q)) || !on("people", true)) continue;
-            if (!q.rough && Math.hypot(q.x - p.x, q.z - p.z) < 20) { meet(q); turned = true; continue; }
+            if (!in || !on("people", true)) continue;
+            if (!q.rough && Math.hypot(q.x - p.x, q.z - p.z) < 20) { int n = ticks.size(); found(q, p); turned |= ticks.size() != n; continue; }
+            if (ticks.contains(met(q))) continue;
             if (!q.told) { q.told = true; if (say == null) say = q.hint(); }
         }
         return say;

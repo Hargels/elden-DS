@@ -26,7 +26,7 @@ Made for and tried on one AYN Thor Max. Other Thor models and other dual-screen 
 - **Checklists that tick themselves:** bosses and graces from the game's progress, and about 1,500 weapons, armor pieces, talismans, spells and other things from your bag. Items stay ticked after you sell them, for each character. Expansion items are not in the list yet.
 - **Lead me there:** pick a boss, merchant, cave, golden seed or your own pin and the map shows the way, with the distance. Where only the area is known, it shows a circle.
 - **Paths:** follow the main story, the expansion or a side route, and the map leads you to the next place, person or boss, then moves on by itself.
-- **People worth finding:** a circle on the map when you walk near someone who sells something or has a story. It turns grey when you leave it. It does not say who or exactly where, and you can turn it off.
+- **People worth finding:** a circle on the map when you walk near someone who sells something or has a story. It turns grey when you leave it, and they become a point on the map once you find them. It does not say who or exactly where, and you can turn it off.
 - **Quest guides** and a notepad.
 - **Stats:** frame rate, temperature and power.
 - **Themes** for the bottom screen.
