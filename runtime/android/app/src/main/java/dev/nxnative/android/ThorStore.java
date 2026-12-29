@@ -416,6 +416,9 @@ final class ThorStore {
         for (java.util.Map.Entry<Integer, Area> a : areas.entrySet()) for (Pin q : a.getValue().pins) if (q.kind == PIN_DEATH) { any = true; if (a.getKey() == p.area) return Math.hypot(q.x - p.x, q.z - p.z); }
         return any ? 1e9 : -1;
     }
+    /** In Stormveil Castle, Godrick alive: the gatekeeper takes three tenths of what is dropped there, so seven come back. Or all of it, should he be dead */
+    boolean thief;
+    private static boolean share(int sum, int dropped) { return Math.abs(sum - dropped * 0.7) < 2; }
     int runes(int hp, int runes) { return runes(hp, runes, null); }
     /** One reading of the character. Returns 1 at a death, 2 when the dropped runes are back (or were never lost), else 0 */
     synchronized int runes(int hp, int runes, ThorData.Place p) {
@@ -424,7 +427,8 @@ final class ThorStore {
         if (hp <= 0) {
             if (dead || last < 0) return 0;
             dead = true; deaths++; java.util.Arrays.fill(ups, 0); gained = "";
-            put("one-kill", gains.contains(Math.max(last, runes)) ? 1 : 0); put("dropped", Math.max(last, runes));   // an older stain is gone with this death
+            int l = Math.max(last, runes); boolean k = gains.contains(l); if (thief) for (int g : gains) k |= share(g, l);
+            put("one-kill", k ? 1 : 0); put("thief", thief ? 1 : 0); put("dropped", l);   // an older stain is gone with this death
             return 1;
         }
         if (dead) { dead = false; alive = 10; }
@@ -438,8 +442,8 @@ final class ThorStore {
         int up = last < 0 ? 0 : Math.max(0, runes - last); boolean got = false; fresh++;
         ups[upAt = (upAt + 1) % ups.length] = up;
         if (dropped > 0 && up > 0) {
-            double d = off(p); boolean kill = num("one-kill", 0) == 1; int sum = 0;
-            for (int k = 0; k < ups.length && !got; k++) { sum += ups[(upAt - k + ups.length) % ups.length]; got = sum == dropped ? !kill || d < 30 : sum > dropped && d >= 0 && d < 8; }
+            double d = off(p); boolean kill = num("one-kill", 0) == 1, less = num("thief", 0) == 1; int sum = 0;
+            for (int k = 0; k < ups.length && !got; k++) { sum += ups[(upAt - k + ups.length) % ups.length]; got = sum == dropped || less && share(sum, dropped) ? !kill || d < 30 : sum > (less ? dropped * 0.7 : dropped) && d >= 0 && d < 8; }
             String[] was = gained.isEmpty() ? new String[0] : gained.split(", then "); StringBuilder g = new StringBuilder(); for (int k = Math.max(0, was.length - 3); k < was.length; k++) g.append(was[k]).append(", then ");
             gained = g + "+" + up + (d < 0 ? "" : d > 9999 ? " (another map)" : " (" + Math.round(d) + " m)");
         }
