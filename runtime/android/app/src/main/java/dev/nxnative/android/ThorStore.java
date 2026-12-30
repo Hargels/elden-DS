@@ -443,7 +443,9 @@ final class ThorStore {
         ups[upAt = (upAt + 1) % ups.length] = up;
         if (dropped > 0 && up > 0) {
             double d = off(p); boolean kill = num("one-kill", 0) == 1, less = num("thief", 0) == 1; int sum = 0;
-            for (int k = 0; k < ups.length && !got; k++) { sum += ups[(upAt - k + ups.length) % ups.length]; got = sum == dropped || less && share(sum, dropped) ? !kill || d < 30 : sum > (less ? dropped * 0.7 : dropped) && d >= 0 && d < 8; }
+            for (int k = 0; k < ups.length && !got; k++) { sum += ups[(upAt - k + ups.length) % ups.length]; got = sum == dropped || less && share(sum, dropped) ? !kill || d < 30
+                    : share(sum, dropped) && d >= 0 && d < (gains.contains(sum) ? 8 : 30) ? true   // seven tenths, close to where the player died: the thief's doing, wherever the game says this is
+                    : sum > (less ? dropped * 0.7 : dropped) && d >= 0 && d < 8; }
             String[] was = gained.isEmpty() ? new String[0] : gained.split(", then "); StringBuilder g = new StringBuilder(); for (int k = Math.max(0, was.length - 3); k < was.length; k++) g.append(was[k]).append(", then ");
             gained = g + "+" + up + (d < 0 ? "" : d > 9999 ? " (another map)" : " (" + Math.round(d) + " m)");
         }

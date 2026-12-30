@@ -203,7 +203,7 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
         synchronized (store) {
             if (s == null) store.away();
             else {
-                if (raw != null) { java.util.Set<Integer> f = panel.flags; store.thief = raw.area == 100000 && (f == null || !f.contains(10000800)); }
+                if (raw != null) { java.util.Set<Integer> f = panel.flags; store.thief = (raw.area / 100 == 1000 || p != null && p.area == 60 && p.x > 9950 && p.x < 10330 && p.z > 9690 && p.z < 10130) && (f == null || !f.contains(10000800)); }
                 int e = store.runes(s.hp, s.runes, p != null ? p : place);
                 if (e == 1) {
                     int lost = store.num("dropped", 0);
