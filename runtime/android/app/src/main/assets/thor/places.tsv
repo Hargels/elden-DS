@@ -99,12 +99,12 @@ Ruined Forge of Starfall Past		61	12378	11109
 Scorpion River Catacombs		61	11244	11806
 Taylew's Ruined Forge		61	12285	12132
 @Golden Seeds
-Golden Seed	Near Altar South	60	8220	8282
-Golden Seed	Near Fringefolk Hero's Grave	60	10789	9198
+Golden Seed	Roderika gives it for the Chrysalids' Memento, or leaves it	60	8220	8282
+Golden Seed	Inside Fringefolk Hero's Grave, below. Beat the Ulcerated Tree Spirit	60	10789	9198
 Golden Seed	Near Fort Haight West	60	11696	9186
-Golden Seed	Near Mistwood Outskirts	60	11432	9699
+Golden Seed	Kenneth Haight drops it. Killing him ends his quest	60	11432	9699
 Golden Seed	Near Stormhill Shack	60	10541	9660
-Golden Seed	Near Rampart Tower	60	10116	9851
+Golden Seed	Deep under Stormveil Castle. Beat the Ulcerated Tree Spirit	60	10116	9851
 Golden Seed	Near Secluded Cell	60	10222	9928
 Golden Seed	Near Castle Morne Rampart	60	11203	8168
 Golden Seed	Near Fallen Ruins of the Lake	60	9228	11288
@@ -115,7 +115,7 @@ Golden Seed	Near Schoolhouse Classroom	60	8938	11614
 Golden Seed	Near Southern Aeonia Swamp Bank	60	12503	9402
 Golden Seed	Near Sellia Backstreets	60	12674	9989
 Golden Seed	Near Bestial Sanctum	60	13122	10926
-Golden Seed	Near Abandoned Cave	60	13376	10410
+Golden Seed	Inside the War-Dead Catacombs. Beat the Putrid Tree Spirit	60	13376	10410
 Golden Seed	Near Altus Highway Junction	60	10081	13127
 Golden Seed	Near Erdtree-Gazing Hill	60	9745	13145
 Golden Seed	Near Road of Iniquity Side Path	60	10368	13728
@@ -124,23 +124,23 @@ Golden Seed	Near Gelmir Hero's Grave	60	9503	13561
 Golden Seed	Near Road of Iniquity	60	9089	13871
 Golden Seed	Near Outer Wall Battleground	60	10878	13280
 Golden Seed	Near Outer Wall Phantom Tree	60	10709	13024
-Golden Seed	Near Outer Wall Phantom Tree	60	10688	12887
+Golden Seed	Beat the Ulcerated Tree Spirit	60	10688	12887
 Golden Seed	Near West Capital Rampart	60	11322	12870
-Golden Seed	Near Avenue Balcony	60	11318	13076
+Golden Seed	Beat the Ulcerated Tree Spirit	60	11318	13076
 Golden Seed	Near Grand Lift of Rold	60	12454	13213
-Golden Seed	Near Giants' Mountaintop Catacombs	60	12829	13698
+Golden Seed	Inside Giants' Mountaintop Catacombs. Beat the Ulcerated Tree Spirit	60	12829	13698
 Golden Seed	Near Spiritcaller Cave	60	13350	14454
 Golden Seed	Near Foot of the Forge	60	13369	13690
 Golden Seed	Near Consecrated Snowfield Catacombs	60	12541	14000
 Golden Seed	Near Ordina, Liturgical Town	60	12194	14543
-Golden Seed	Near Malenia, Goddess of Rot	60	12681	15618
+Golden Seed	In the Haligtree, in the rot swamp. Beat the Putrid Tree Spirit	60	12681	15618
 Golden Seed	Near Dragon Temple Altar	60	15507	12096
 Golden Seed	Near Beside the Great Bridge	60	15684	12189
 Golden Seed	Near Below the Well	62	12005	10094
 Golden Seed	Near Palace Approach Ledge-Road	62	12619	9660
 Golden Seed	Near Dynasty Mausoleum Midpoint	62	12497	9650
 Golden Seed	Near Nokstella Waterfall Basin	62	8928	12220
-Golden Seed	Near Grand Cloister	62	8740	11507
+Golden Seed	Beat the tree spirit	62	8740	11507
 @Sacred Tears
 Sacred Tear	Near Third Church of Marika	60	11691	9799
 Sacred Tear	Near Fourth Church of Marika	60	10548	8513
@@ -162,8 +162,8 @@ Scadutree Fragment	Near Castle Front	61	12022	11129
 Scadutree Fragment	Near Pillar Path Cross	61	12364	10869
 Scadutree Fragment	Near Theatre of the Divine Beast	61	11380	11124
 Scadutree Fragment	Near Castle Ensis Checkpoint	61	12147	11276
-Scadutree Fragment	Near Ellac River Downstream	61	12097	10544
-Scadutree Fragment	Near Cliffroad Terminus	61	11405	10377
+Scadutree Fragment	An undead with a pot on its head drops it	61	12097	10544
+Scadutree Fragment	An undead with a pot on its head drops it	61	11405	10377
 Scadutree Fragment	Near Highroad Cross	61	12299	11361
 Scadutree Fragment	Near Ancient Ruins Base	61	12323	11632
 Scadutree Fragment	Near Fog Rift Catacombs	61	12052	11662
@@ -177,14 +177,14 @@ Scadutree Fragment	Near Dark Chamber Entrance	61	12503	12155
 Scadutree Fragment	Near Tree-Worship Passage	61	12672	12152
 Scadutree Fragment	Near Scaduview	61	12606	12593
 Scadutree Fragment	Near Recluses' River Upstream	61	12745	11566
-Scadutree Fragment	Near Main Gate Plaza	61	12446	11969
-Scadutree Fragment	Near Darklight Catacombs	61	13000	11153
+Scadutree Fragment	Beat the Golden Hippopotamus	61	12446	11969
+Scadutree Fragment	Beat both Golden Hippopotamuses	61	13000	11153
 Scadutree Fragment	Near Church Ruins	61	13513	10397
 Scadutree Fragment	Near Scaduview Cross	61	12878	10875
 Scadutree Fragment	Near Cerulean Coast Cross	61	12354	9353
 Scadutree Fragment	Near Lamenter's Gaol	61	11947	10094
 Scadutree Fragment	Near Fissure Cross	61	12329	9006
-Scadutree Fragment	Near Cerulean Coast West	61	11977	9881
+Scadutree Fragment	Beat the Golden Hippopotamus	61	11977	9881
 Scadutree Fragment	Near Jagged Peak Summit	61	13675	9870
 Scadutree Fragment	Near Temple Town Ruins	61	11688	11492
 Scadutree Fragment	Near Rauh Ancient Ruins, East	61	11731	11885
@@ -193,8 +193,8 @@ Scadutree Fragment	Near Spiral Rise	61	11105	11298
 Scadutree Fragment	Near Spiral Rise	61	11063	11354
 Scadutree Fragment	Near Cleansing Chamber Anteroom	61	11095	11094
 Scadutree Fragment	Near Divine Gate Front Staircase	61	11268	11178
-Scadutree Fragment	Near Rauh Ancient Ruins, East	61	11744	11969
-Scadutree Fragment	Near Fog Rift Catacombs	61	11909	11822
+Scadutree Fragment	Beat the Golden Hippopotamus	61	11744	11969
+Scadutree Fragment	An undead with a pot on its head drops it	61	11909	11822
 @Revered Spirit Ashes
 Revered Spirit Ash	Near Dragon's Pit	61	12181	10388
 Revered Spirit Ash	Near Greatbridge, North	61	11822	11217
@@ -214,8 +214,8 @@ Revered Spirit Ash	Near Rivermouth Cave	61	11704	11345
 Revered Spirit Ash	Near Ancient Ruins, Grand Stairway	61	11409	11630
 Revered Spirit Ash	Near Divine Gate Front Staircase	61	11246	11247
 Revered Spirit Ash	Near Spiral Rise	61	11079	11304
-Revered Spirit Ash	Near Small Private Altar	61	11392	11084
-Revered Spirit Ash	Near Midra's Library	61	12489	10267
-Revered Spirit Ash	Near Rauh Ancient Ruins, East	61	11724	12014
-Revered Spirit Ash	Near Scorpion River Catacombs	61	11328	11851
-Revered Spirit Ash	Near Divine Gate Front Staircase	61	11260	11265
+Revered Spirit Ash	A glowing undead with a pot on its head drops it	61	11392	11084
+Revered Spirit Ash	Beat the Grand Inquisitor	61	12489	10267
+Revered Spirit Ash	A glowing undead with a pot on its head drops it	61	11724	12014
+Revered Spirit Ash	A glowing undead with a pot on its head drops it	61	11328	11851
+Revered Spirit Ash	Beat the Grand Inquisitor	61	11260	11265

@@ -1296,7 +1296,11 @@ final class ThorPanel {
         float up = l.y - place.y; String high = Float.isNaN(up) || Math.abs(up) < 3 ? "" : ", " + Math.round(Math.abs(up)) + " m " + (up > 0 ? "above you" : "below you");
         if (l.flag < 0 && !high.isEmpty() && d < 40) return Math.round(d) + " m " + WINDS[(int) Math.round(Math.atan2(dx, dz) / Math.PI * 4 + 8) % 8] + high;
         if (l.flag < 0 && d < (l.rough ? 150 : 40)) return l.rough ? "Somewhere around here" : Float.isNaN(l.y) ? "They should be right here" : d < 6 ? "Right here" : Math.round(d) + " m " + WINDS[(int) Math.round(Math.atan2(dx, dz) / Math.PI * 4 + 8) % 8];
-        if (d < (l.rough ? 150 : 25)) return l.rough ? "Around here somewhere" : "You are there";
+        if (d < (l.rough ? 150 : 25)) {
+            if (l.rough) return "Around here somewhere";
+            for (ThorStore.Spots g : store.places) for (ThorStore.Spot s : g.list) if (s.area == l.area && s.x == l.x && s.z == l.z && s.name.equals(l.name) && !s.sub.isEmpty() && !s.sub.startsWith("Near ")) return s.sub;   // not lying there: how to get it
+            return "You are there";
+        }
         return (l.rough ? "About " : "") + commas((int) (l.rough ? Math.round(d / 50) * 50 : Math.round(d / 10) * 10)) + " m " + WINDS[(int) Math.round(Math.atan2(dx, dz) / Math.PI * 4 + 8) % 8] + (l.block != 0 ? ", then inside" : high);
     }
     private static final int FOLK = 0xFF8FD3B6; private ThorStore.Person person;   // the circle that was tapped
