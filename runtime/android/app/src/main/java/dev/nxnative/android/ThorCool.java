@@ -19,7 +19,7 @@ final class ThorCool {
         new Option("gpu", "DM_VK_GPU_FLOOR", "0", "", "Let the GPU slow down", "It picks its own speed. 30 fps can dip to 29 now and then"),
         new Option("core", "DM_VK_AFF_ALL", null, "255", "Stay off the hottest CPU core", "Uses the other cores, which need less power"),
         new Option("wait", "DM_VK_ENC_SPIN", "20", "", "Rest sooner between jobs", "A graphics thread sleeps instead of idling awake"),
-        new Option("smart", "THOR_SMART", "1", "", "Smart GPU speed", "Slows down like the first one, but speeds up when frames drop")};   // ThorPace, not the engine
+        new Option("smart", "THOR_SMART", "1", "", "Smart GPU speed", "Slows down like the first one, full speed only for big drops")};   // ThorPace, not the engine
     private Option option(String key) { for (Option o : options) if (o.key.equals(key)) return o; return null; }
 
     /** The first start's answer: 1 those that held a steady 30 on a Thor Max, 2 all, with the GPU one, which was cooler still but dipped now and then */

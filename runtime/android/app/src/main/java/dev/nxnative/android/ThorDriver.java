@@ -15,7 +15,7 @@ import java.io.InputStream;
 final class ThorDriver {
     private ThorDriver() {}
     private static final String FOLDER = "Turnip_c5ef4bd_universal_oq", ASSET = "thor/turnip-asterwake.zip";
-    private static boolean now;
+    private static boolean now, napping;
 
     private static SharedPreferences p(Context c) { return c.getSharedPreferences("thor", Context.MODE_PRIVATE); }   // written in the game's process only
     private static boolean gameProcess() {
@@ -29,6 +29,9 @@ final class ThorDriver {
             if (!gameProcess()) return;
             SharedPreferences s = p(a);
             if (s.getBoolean("threads", false)) android.system.Os.setenv("DM_QOS_MAP", "1", true);
+            if (s.getBoolean("naps", false)) {   // a waiting game thread keeps its core awake for 2 ms before it sleeps: half a millisecond instead
+                android.system.Os.setenv("DM_SPIN_POLL", "500", true); android.system.Os.setenv("DM_YIELD_BACKOFF", "250:500", true); napping = true;
+            }
             if (!s.getBoolean("driver", false)) return;
             if (!FOLDER.equals(GpuDriver.choice(a, ThorData.TITLE))) { s.edit().putBoolean("driver", false).commit(); return; }   // another one picked in the launcher
             int tries = s.getInt("tries", 0);
@@ -46,6 +49,9 @@ final class ThorDriver {
     static boolean running() { return now; }
     static boolean chosen(Context c) { return p(c).getBoolean("driver", false); }
     static boolean failed(Context c) { return p(c).getBoolean("failed", false); }
+    static boolean napping() { return napping; }
+    static boolean naps(Context c) { return p(c).getBoolean("naps", false); }
+    static void naps(Context c, boolean on) { p(c).edit().putBoolean("naps", on).commit(); }
     static boolean threads(Context c) { return p(c).getBoolean("threads", false); }
     static void threads(Context c, boolean on) { p(c).edit().putBoolean("threads", on).commit(); }
     static String name(Context c) { String s = c == null ? null : GpuDriver.choice(c, ThorData.TITLE); return now ? FOLDER : s == null ? "default" : s; }

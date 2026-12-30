@@ -431,6 +431,7 @@ String[] q = at.split(","); if (q.length == 3) try { gear.pick = Integer.parseIn
         @Override public void restore() { ui.post(new Runnable() { @Override public void run() { ThorScreen.this.restore(); } }); }
     });
     private int fxWait; private long fxTried;
+    @Override public void naps(boolean on) { if (game == null) return; ThorDriver.naps(game, on); driverState(); redraw(); }
     @Override public void effect(int i) { ThorFx.Effect e = fx.effects[i]; boolean off = !store.on("fx-" + e.key, false); store.put("fx-" + e.key, off ? 1 : 0); fx.want(e, off); redraw(); }
     /** The choices of an earlier run; let go when the game ended twice right after they were made */
     private void fxStart() {
@@ -562,7 +563,7 @@ String[] q = at.split(","); if (q.length == 3) try { gear.pick = Integer.parseIn
         speed.status = v.equals(base) ? "Nothing costs enough here to be worth lowering" : "Lowered. To undo it, pick a graphics preset on the Settings page";
     }
     private void driverState() {
-        panel.driverOn = ThorDriver.chosen(game); panel.driverNow = ThorDriver.running();
+        panel.napsOn = ThorDriver.naps(game); panel.napsNow = ThorDriver.napping(); panel.driverOn = ThorDriver.chosen(game); panel.driverNow = ThorDriver.running();
         panel.threadsOn = ThorDriver.threads(game);
         panel.driverInfo = ThorDriver.failed(game) ? "Turned off by itself: the game did not get going with it" : panel.driverNow ? panel.driverOn ? "In use now" : "In use until you restart the game" : panel.driverOn ? "Starts the next time you open the game" : "Built for the Thor's chip. The first start stutters while shaders rebuild";
     }

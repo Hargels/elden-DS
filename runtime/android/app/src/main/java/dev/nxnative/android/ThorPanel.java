@@ -44,10 +44,10 @@ final class ThorPanel {
         itemPics.put(key, b); return b;
     }
     interface Host { void act(int action); void use(int box, int place); void select(int box, int place); void rest(int box); void release(); void learn(); void graphics(int preset); void fps(int cap); void frameGen(boolean on); void redraw(); void pickImage();
-        void test(boolean costs); void option(int i); void driver(boolean asterwake); void threads(boolean on); void lighter(); void cool(int i); void coolTest(); void coolFirst(int answer); void effect(int i); }
+        void test(boolean costs); void option(int i); void driver(boolean asterwake); void threads(boolean on); void lighter(); void cool(int i); void coolTest(); void coolFirst(int answer); void effect(int i); void naps(boolean on); }
     ThorFx fx;
     boolean ask;   // the one question of the first start, in place of the pages
-    ThorSpeed speed; ThorCool cool; String heat = ""; boolean driverOn, driverNow, threadsOn; String driverInfo = "";
+    ThorSpeed speed; ThorCool cool; String heat = ""; boolean driverOn, driverNow, threadsOn, napsOn, napsNow; String driverInfo = "";
 
     static final String[] ACTS = {"Map", "Menu", "First item", "First spell", "Pouch up", "Pouch right", "Pouch down", "Pouch left", "First item + use", "Use item",
             "Next item", "Next spell", "Right weapon", "Left weapon", "Two-hand right", "Two-hand left", "Crouch", "Lock on", "Skill", "Jump"};
@@ -245,7 +245,7 @@ final class ThorPanel {
 
     private static final int TAB = 1, OFF = 2, ACT = 3, EDIT = 4, SLOTS = 5, ADD = 6, PICK = 7, RENAME = 8, LEFT = 9, RIGHT = 10, DELETE = 11, DONE = 12, ZOOM = 13, FOLLOW = 14, PIN = 15,
             PICTURE = 16, UNPIN = 17, SIDE = 18, QUEST = 19, STEP = 20, REGION = 21, BOSS = 22, GFX = 23, FPS = 24, GEN = 25, THEME = 26, TOGGLE = 27, NOTE = 28, NOTENEW = 29, NOTEDEL = 30,
-            KEY = 31, MAPAREA = 32, ORDER = 33, FITOFF = 34, REFIT = 35, CLEAR = 36, PAGE = 37, TEST = 38, OPTION = 39, DRIVER = 40, THREADS = 41, LIGHTER = 42, COOL = 43, COOLTEST = 44, BOX = 45, USEKEY = 46, ASK = 47, LEAD = 48, LEADOFF = 49, THING = 50, GROUP = 51, SPOT = 52, SPOTS = 53, LEFTONLY = 54, PATH = 55, STOP = 56, GOPATH = 57, SKIP = 58, MET = 59, FOLKS = 60, EFFECT = 61;
+            KEY = 31, MAPAREA = 32, ORDER = 33, FITOFF = 34, REFIT = 35, CLEAR = 36, PAGE = 37, TEST = 38, OPTION = 39, DRIVER = 40, THREADS = 41, LIGHTER = 42, COOL = 43, COOLTEST = 44, BOX = 45, USEKEY = 46, ASK = 47, LEAD = 48, LEADOFF = 49, THING = 50, GROUP = 51, SPOT = 52, SPOTS = 53, LEFTONLY = 54, PATH = 55, STOP = 56, GOPATH = 57, SKIP = 58, MET = 59, FOLKS = 60, EFFECT = 61, NAPS = 62;
     private static final String[] TOGGLES = {"notes", "large", "hidebosses", "slim", "hidemap", "gamebars", "slowpouch", "wheel", "people", "rest"};
 
     void draw(Canvas canvas, long now) {
@@ -972,6 +972,7 @@ final class ThorPanel {
             if (!cool.status.isEmpty()) y = wrap(cool.status, M + 8, y + 30, 28, c[6], room, true) - 4;
             y += 6; button(M, y, w - M, y + 96, "Measure and keep what saves power", "about 7 minutes, unplugged", COOLTEST, 0, false); y += 110;
         }
+        y = tick(y, "Rest the CPU while the game waits", napsOn != napsNow ? napsOn ? "Starts the next time you open the game" : "Off the next time you open the game" : napsOn ? "In use now" : "New, being tested. Waiting threads sleep sooner", napsOn, NAPS, 0, TOP, end);
         if (fx != null) {
             y = head("Switch effects off", y);
             if (!fx.problem.isEmpty()) y = wrap(fx.problem, M + 8, y + 26, 28, c[6], room, true) - 4;
@@ -1236,6 +1237,7 @@ final class ThorPanel {
             case LEFTONLY: store.put("itemsleft", store.on("itemsleft", false) ? 0 : 1); break;
             case LEAD: lead(a); break;
             case EFFECT: host.effect(a); break;
+            case NAPS: host.naps(!napsOn); break;
             case FOLKS: folks = a == 1; break;
             case LEADOFF: store.follow(null, null); break;
             case MET: if (person != null) { if (a == 1) store.found(person, place); else store.meet(person); } person = null; break;
