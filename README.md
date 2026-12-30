@@ -31,6 +31,7 @@ Made for and tried on one AYN Thor Max. Other Thor models and other dual-screen 
 - **Quest guides** and a notepad.
 - **Stats:** frame rate, temperature and power.
 - **Themes** for the bottom screen.
+- **Dynamic 3D resolution** (off by default, **Settings > Speed**): lowers the 3D resolution a little only where frames drop below your cap, and never under the limit you pick. "Always low" keeps it down for long trips. No restart needed.
 - **Run cooler:** asked once at the first start, and changed any time under **Settings > Speed**. On one Thor Max, two of the three options averaged about 74°C at a steady 30 fps; all three ran in the low to mid 60s with slight dips. **Smart GPU speed** is newer: it slows the GPU down and speeds it up again when frames drop.
 - **Switch effects off:** volumetric fog, reflections, motion blur and others, under **Settings > Speed**.
 - **Pictures from your own game:** bars, item pictures and the map are read from your copy, on your device.
@@ -47,7 +48,7 @@ To update, use the update check in the app, or install the new APK over the old 
 ## Good to know
 
 - The first time you open the app, it asks whether to use the setup that held 30 fps on a Thor Max: 720p, 87.5% 3D resolution, a 30 fps cap, and all graphics settings at 0 except shadows and lighting at 1. You can change any of it later in the app's game settings.
-- Two things write into the running game's memory: picking an item or spell (which slot is selected), and switching an effect like the fog off (the graphics tables, until the game closes). Your save and the game's files are not changed by either. Keep a save backup all the same.
+- Three things write into the running game's memory: picking an item or spell (which slot is selected), switching an effect like the fog off (the graphics tables), and dynamic 3D resolution (five of the game's instructions, the ones that set the 3D resolution). The last two are gone when the game closes. Your save and the game's files are not changed by any of them. Keep a save backup all the same.
 - If tapping an item does the wrong thing, try **Settings > Button that uses items in the game**.
 - If an item is crossed out but should work, hold it for half a second to use it anyway.
 - Do not share the `EldenThor/art` folder: it holds art from your game.

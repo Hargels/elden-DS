@@ -341,7 +341,7 @@ String[] q = at.split(","); if (q.length == 3) try { gear.pick = Integer.parseIn
         if (n.level >= 0) p += "   " + n.level + "%   " + n.battery + "\u00B0C";
         panel.perf = p;
         panel.stats.add(n, live ? f[0] : -1, live ? f[5] : -1);
-        if (live) pace(f[0]);
+        if (live) { pace(f[0]); res(f[0]); }
         if (store.on("rest", false) && !panel.dim && !panel.ask && SystemClock.uptimeMillis() - touch > 60000 && !speed.running() && !cool.running()) { panel.dim = true; redraw(); }
         int chip = n.chip; double w = n.watts;
         if (chip > 0) { peak = Math.max(peak, chip); warmth = warmth == 0 ? chip : warmth * 0.98 + chip * 0.02; }
@@ -424,6 +424,24 @@ String[] q = at.split(","); if (q.length == 3) try { gear.pick = Integer.parseIn
     /** A second's frame rate: the GPU is held at full speed only where that keeps frames from dropping */
     private void pace(float fps) { if (smart && panel.status != null && !speed.running() && pace.feed(fps, panel.cap)) send(cool.options[0].line(!pace.full)); }
 
+    // ---- the 3D resolution as the frame rate asks ----
+
+    private final ThorRes res = new ThorRes(memory); private int resWait; private long resTried;
+    @Override public void res(int mode, int floor) { store.put("res-mode", mode); store.put("res-floor", floor); if (mode != 0 && res.problem.equals("Did not take")) res.problem = ""; res.want(mode, ThorRes.FLOORS[floor]); redraw(); }
+    private void res(float fps) {
+        long now = SystemClock.uptimeMillis();
+        if (resTried > 0 && now - resTried > 15000) { resTried = 0; store.put("res-tries", 0); }
+        if (panel.status == null || panel.place == null) { resWait = 0; return; }
+        if (speed.running() || cool.running()) { res.rest(); return; }
+        if (++resWait < 6) return;   // some seconds in the world first
+        if (res.fresh() && resTried == 0) { store.put("res-tries", store.num("res-tries", 0) + 1); resTried = now; work.post(saver); return; }   // written down before the first change: should the game close over it, twice, it stays off
+        res.base = data.base; if (res.feed(fps, panel.cap) && panel.tab == ThorPanel.SETTINGS) redraw();
+    }
+    private void resStart() {
+        if (store.num("res-tries", 0) >= 2) { store.put("res-tries", 0); store.put("res-mode", 0); res.problem = "Turned off by itself: the game closed right after"; }
+        res.want(store.num("res-mode", 0), ThorRes.FLOORS[Math.max(0, Math.min(2, store.num("res-floor", 0)))]); panel.res = res;
+    }
+
     // ---- effects switched off ----
 
     private final ThorFx fx = new ThorFx(memory, new ThorFx.Host() {
@@ -437,7 +455,7 @@ String[] q = at.split(","); if (q.length == 3) try { gear.pick = Integer.parseIn
     private void fxStart() {
         boolean bad = store.num("fx-tries", 0) >= 2; if (bad) store.put("fx-tries", 0);
         for (ThorFx.Effect e : fx.effects) { if (bad) { store.put("fx-" + e.key, 0); e.state = "Turned off by itself: the game closed right after"; } e.want = store.on("fx-" + e.key, false); }
-        panel.fx = fx;
+        panel.fx = fx; resStart();
     }
     private void fx(boolean world, long now) {
         if (!world || speed.running() || cool.running()) { if (!fx.busy()) { fxWait = 0; return; } } else fxWait++;
