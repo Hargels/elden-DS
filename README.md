@@ -30,7 +30,8 @@ Made for and tried on one AYN Thor Max. Other Thor models and other dual-screen 
 - **Quest guides** and a notepad.
 - **Stats:** frame rate, temperature and power.
 - **Themes** for the bottom screen.
-- **Run cooler:** asked once at the first start, and changed any time under **Settings > Speed**. On one Thor Max, two of the three options averaged about 74°C at a steady 30 fps; all three ran in the low to mid 60s with slight dips.
+- **Run cooler:** asked once at the first start, and changed any time under **Settings > Speed**. On one Thor Max, two of the three options averaged about 74°C at a steady 30 fps; all three ran in the low to mid 60s with slight dips. **Smart GPU speed** is newer: it slows the GPU down and speeds it up again when frames drop.
+- **Switch effects off:** volumetric fog, reflections, motion blur and others, under **Settings > Speed**.
 - **Pictures from your own game:** bars, item pictures and the map are read from your copy, on your device.
 
 ## Install
@@ -45,7 +46,7 @@ To update, use the update check in the app, or install the new APK over the old 
 ## Good to know
 
 - The first time you open the app, it asks whether to use the setup that held 30 fps on a Thor Max: 720p, 87.5% 3D resolution, a 30 fps cap, and all graphics settings at 0 except shadows and lighting at 1. You can change any of it later in the app's game settings.
-- Picking an item or spell on the bottom screen writes which slot is selected into the running game's memory. Nothing else is written. Keep a save backup all the same.
+- Two things write into the running game's memory: picking an item or spell (which slot is selected), and switching an effect like the fog off (the graphics tables, until the game closes). Your save and the game's files are not changed by either. Keep a save backup all the same.
 - If tapping an item does the wrong thing, try **Settings > Button that uses items in the game**.
 - If an item is crossed out but should work, hold it for half a second to use it anyway.
 - Do not share the `EldenThor/art` folder: it holds art from your game.
@@ -69,7 +70,7 @@ Built on [Elden Native](https://github.com/0xm3trix/elden-native) by 0xm3trix, u
 - [Banana Native v0.3.54](https://git.eden-emu.dev/Wick3dPhant0m/BananaNative) — Nintendo Switch 2 runtime.
 - [Daedalus](https://github.com/erickmendes22/Elden-Ring-Daedalus-Android) — PlayStation 4 runtime.
 - [MaliBridge](https://github.com/ASEbrahim/MaliBridge) — Experimental Mali GPU compatibility.
-- Second screen: boss names, places and flags from [EROverlay](https://github.com/soarqin/EROverlay) (MIT, Soar Qin); structure notes from [Eldenmuni](https://github.com/Balemuni/Eldenmuni) (MIT, Balemuni) and the [eldenring crate](https://github.com/vswarte/eldenring-rs) (MIT or Apache-2.0); places on the map from [EldenRing_MapInteractive](https://github.com/CreateDDy/EldenRing_MapInteractive) (MIT, CreateDDy); item, weapon, spell and shop tables from [ERDB](https://github.com/EldenRingDatabase/erdb) (MIT); grace flags and item names checked against [The Grand Archives' table](https://github.com/The-Grand-Archives/Elden-Ring-CT-TGA). Fonts: [Cinzel](https://github.com/NDISCOVER/Cinzel) and [EB Garamond](https://github.com/octaviopardo/EBGaramond12) (SIL Open Font License 1.1).
+- Second screen: boss names, places and flags from [EROverlay](https://github.com/soarqin/EROverlay) (MIT, Soar Qin); character numbers from [Paramdex](https://github.com/soulsmods/Paramdex); structure notes from [Eldenmuni](https://github.com/Balemuni/Eldenmuni) (MIT, Balemuni) and the [eldenring crate](https://github.com/vswarte/eldenring-rs) (MIT or Apache-2.0); places on the map from [EldenRing_MapInteractive](https://github.com/CreateDDy/EldenRing_MapInteractive) (MIT, CreateDDy); item, weapon, spell and shop tables from [ERDB](https://github.com/EldenRingDatabase/erdb) (MIT); grace flags and item names checked against [The Grand Archives' table](https://github.com/The-Grand-Archives/Elden-Ring-CT-TGA). Fonts: [Cinzel](https://github.com/NDISCOVER/Cinzel) and [EB Garamond](https://github.com/octaviopardo/EBGaramond12) (SIL Open Font License 1.1).
 - `assets/thor/turnip-asterwake.zip`: the Universal v3 Turnip driver from [Asterwake](https://github.com/Link-248/asterwake) 1.3.4, unchanged. Mesa (MIT) with patches by StevenMXZ and others (GPL-3.0); source, build script and [credits](https://github.com/Link-248/asterwake/tree/main/android/tools/thor-turnip/universal) are in that repository.
 
 Elden DS is an unofficial fan project. Elden Ring belongs to FromSoftware and Bandai Namco. This project is not connected to them, to Nintendo, to AYN or to the original Elden Native project.
