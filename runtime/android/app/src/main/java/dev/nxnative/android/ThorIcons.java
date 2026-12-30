@@ -4,7 +4,7 @@ import android.graphics.Path;
 
 /** The second screen's icons, drawn for it: outlines on a 24 by 24 grid (moves, lines, curves, closes) */
 final class ThorIcons {
-    static final int HOME = 0, MAP = 1, QUESTS = 2, NOTES = 3, STATS = 4, SETTINGS = 5, OFF = 6, MENU = 7, GEM = 8, SPARK = 9, POUCH = 10, FLASK = 11, HORSE = 12, USE = 13, NEXT = 14, SWORD = 15, SHIELD = 16, BOTH = 17, CROUCH = 18, LOCK = 19, SKILL = 20, JUMP = 21, PLUS = 22, MINUS = 23, PIN = 24, LAYERS = 25, PICTURE = 26, ARROW = 27, TICK = 28;
+    static final int HOME = 0, MAP = 1, QUESTS = 2, NOTES = 3, STATS = 4, SETTINGS = 5, OFF = 6, MENU = 7, GEM = 8, SPARK = 9, POUCH = 10, FLASK = 11, HORSE = 12, USE = 13, NEXT = 14, SWORD = 15, SHIELD = 16, BOTH = 17, CROUCH = 18, LOCK = 19, SKILL = 20, JUMP = 21, PLUS = 22, MINUS = 23, PIN = 24, LAYERS = 25, PICTURE = 26, ARROW = 27, TICK = 28, MARK = 29, SKULL = 30, CHEST = 31, ALERT = 32, SAND = 33;
     private static final String[] LINES = {
         "M 12 3 L 19 6 L 19 11 C 19 16 16 19 12 21 C 8 19 5 16 5 11 L 5 6 L 12 3 Z",
         "M 3 6 L 9 4 L 15 6 L 21 4 L 21 18 L 15 20 L 9 18 L 3 20 L 3 6 Z M 9 4 L 9 18 M 15 6 L 15 20",
@@ -34,7 +34,12 @@ final class ThorIcons {
         "M 12 3 L 21 8 L 12 13 L 3 8 L 12 3 Z M 3 13 L 12 18 L 21 13",
         "M 4 5 L 20 5 L 20 19 L 4 19 L 4 5 Z M 4 16 L 9 11 L 13 15 L 16 12 L 20 16 M 15 9 L 15.1 9",
         "M 12 2 L 19 21 L 12 16.5 L 5 21 L 12 2 Z",
-        "M 12 2 L 22 12 L 12 22 L 2 12 L 12 2 Z"};
+        "M 12 2 L 22 12 L 12 22 L 2 12 L 12 2 Z",
+        "M 12 22.5 C 12 22.5 19.5 15.5 19.5 9 C 19.5 4.9 16.1 1.5 12 1.5 C 7.9 1.5 4.5 4.9 4.5 9 C 4.5 15.5 12 22.5 12 22.5 Z",
+        "M 12 2 C 17 2 21 5.6 21 10.5 C 21 13.6 19.4 15.6 17 16.8 L 17 21 L 7 21 L 7 16.8 C 4.6 15.6 3 13.6 3 10.5 C 3 5.6 7 2 12 2 Z M 8.3 8.4 C 6.9 8.4 5.9 9.5 5.9 10.9 C 5.9 12.3 6.9 13.4 8.3 13.4 C 9.7 13.4 10.7 12.3 10.7 10.9 C 10.7 9.5 9.7 8.4 8.3 8.4 Z M 15.7 8.4 C 14.3 8.4 13.3 9.5 13.3 10.9 C 13.3 12.3 14.3 13.4 15.7 13.4 C 17.1 13.4 18.1 12.3 18.1 10.9 C 18.1 9.5 17.1 8.4 15.7 8.4 Z",
+        "M 3 11 C 3 7 5 5 8 5 L 16 5 C 19 5 21 7 21 11 L 3 11 Z M 3 13 L 9.5 13 L 9.5 16 L 14.5 16 L 14.5 13 L 21 13 L 21 20 L 3 20 L 3 13 Z",
+        "M 9.8 2 L 14.2 2 L 13.4 15 L 10.6 15 L 9.8 2 Z M 12 17 L 14.5 19.5 L 12 22 L 9.5 19.5 L 12 17 Z",
+        "M 5 2 L 19 2 L 19 6 L 14 12 L 19 18 L 19 22 L 5 22 L 5 18 L 10 12 L 5 6 L 5 2 Z"};
     private static final Path[] made = new Path[LINES.length];
 
     static Path path(int i) {

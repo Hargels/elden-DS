@@ -245,7 +245,7 @@ final class ThorPanel {
 
     private static final int TAB = 1, OFF = 2, ACT = 3, EDIT = 4, SLOTS = 5, ADD = 6, PICK = 7, RENAME = 8, LEFT = 9, RIGHT = 10, DELETE = 11, DONE = 12, ZOOM = 13, FOLLOW = 14, PIN = 15,
             PICTURE = 16, UNPIN = 17, SIDE = 18, QUEST = 19, STEP = 20, REGION = 21, BOSS = 22, GFX = 23, FPS = 24, GEN = 25, THEME = 26, TOGGLE = 27, NOTE = 28, NOTENEW = 29, NOTEDEL = 30,
-            KEY = 31, MAPAREA = 32, ORDER = 33, FITOFF = 34, REFIT = 35, CLEAR = 36, PAGE = 37, TEST = 38, OPTION = 39, DRIVER = 40, THREADS = 41, LIGHTER = 42, COOL = 43, COOLTEST = 44, BOX = 45, USEKEY = 46, ASK = 47, LEAD = 48, LEADOFF = 49, THING = 50, GROUP = 51, SPOT = 52, SPOTS = 53, LEFTONLY = 54, PATH = 55, STOP = 56, GOPATH = 57, SKIP = 58, MET = 59, FOLKS = 60, EFFECT = 61, NAPS = 62;
+            KEY = 31, MAPAREA = 32, ORDER = 33, FITOFF = 34, REFIT = 35, CLEAR = 36, PAGE = 37, TEST = 38, OPTION = 39, DRIVER = 40, THREADS = 41, LIGHTER = 42, COOL = 43, COOLTEST = 44, BOX = 45, USEKEY = 46, ASK = 47, LEAD = 48, LEADOFF = 49, THING = 50, GROUP = 51, SPOT = 52, SPOTS = 53, LEFTONLY = 54, PATH = 55, STOP = 56, GOPATH = 57, SKIP = 58, MET = 59, FOLKS = 60, EFFECT = 61, NAPS = 62, UNDO = 63, PINTYPE = 64, PINNAME = 65, PINNOTE = 66, PINLIST = 67, PINGO = 68, PINSEE = 69, PINHIDE = 70;
     private static final String[] TOGGLES = {"notes", "large", "hidebosses", "slim", "hidemap", "gamebars", "slowpouch", "wheel", "people", "rest"};
 
     void draw(Canvas canvas, long now) {
@@ -255,6 +255,7 @@ final class ThorPanel {
             c = COLORS[theme]; plain = theme == 5; edge = plain ? 0xFFFFFFFF : mix(c[4], c[0], 0.5f);
             big = store.on("large", false) ? 1.16f : 1; keys = false; measuring = false;
             if (dim) { g.drawColor(0xFF000000); return; }
+            if (goneUntil > now + 60000) goneUntil = now + 10000; if (gone != null && now > goneUntil) gone = null;
             if (noticeUntil > now + 60000) noticeUntil = now + 6000;   // set by a touch, which has no clock
             ground(theme);
             g.save(); g.scale(u, u);
@@ -615,7 +616,8 @@ final class ThorPanel {
 
     private void map(float end) {
         end -= 10;
-        if (place != null && follow && fitStep == 0) { mapArea = place.area; mapX = place.x; mapZ = place.z; }
+        if (place != null && follow && fitStep == 0) { if (mapArea != place.area) chosen = null; mapArea = place.area; mapX = place.x; mapZ = place.z; }
+        if (listing) { pins(end + 10); return; }
         if (mapArea == 0) {
             header("Map", stats.brief());
             icon(ThorIcons.MAP, w / 2, end / 2 - 110, 110, edge, BARE, 0);
@@ -657,26 +659,35 @@ final class ThorPanel {
             if (x < -40 || x > w + 40 || y < -40 || y > end + 40) continue;
             int k = p.kind == ThorStore.PIN_GRACE ? GRACE : p.kind == ThorStore.PIN_BOSS ? HP : p.kind == ThorStore.PIN_DEATH ? DEATH : p.kind == ThorStore.PIN_FOLK ? FOLK : MINE;
             float r = p == chosen ? 21 : 15;
+            if (p != chosen && hidden(p) || p.kind == ThorStore.PIN_MINE) continue;
             if (p.kind == ThorStore.PIN_DEATH && piece(ThorHudArt.DROPPED, x, y, p == chosen ? 74 : 58)) continue;
             if (p.kind == ThorStore.PIN_GRACE && piece(ThorHudArt.GRACE, x, y, p == chosen ? 78 : 60)) continue;
             fill.setColor(0xFF000000); g.drawCircle(x, y, r + 4, fill); fill.setColor(k); g.drawCircle(x, y, r, fill);
             if (p.kind == ThorStore.PIN_DEATH) { fill.setColor(0xFF000000); g.drawCircle(x, y, r * 0.45f, fill); }
         }
         if (place != null && place.area == mapArea) for (ThorStore.Person q : store.around(place.area, place.x, place.z)) circle(q, end);
+        for (ThorStore.Pin p : a.pins) if (p.kind == ThorStore.PIN_MINE && p != chosen && !hidden(p)) mark(p, end);
         ThorStore.Lead lead = store.lead; ThorStore.Path path = store.following();
         if (path != null) route(path, end);
         if (lead != null && lead.area == mapArea) guide(lead, end);
         if (place != null && place.area == mapArea) arrow(sx(place.x), sy(place.z, end));
+        if (chosen != null && chosen.kind == ThorStore.PIN_MINE && a.pins.contains(chosen)) mark(chosen, end);
         g.restore();
         zone(side, SKY, w - side, end, 0, 0);
         String state = art == null || real ? "" : art.state();
-        if (!state.isEmpty()) { card(side + 16, SKY + 16, side + 596, SKY + 72, edge, c[1], false); write(state, side + 36, SKY + 54, 26, c[6], 0, false, 540); }
+        disc(side + 66, SKY + 64, ThorIcons.MENU, PINLIST, 1, false);
+        if (!state.isEmpty()) { card(side + 136, SKY + 36, side + 716, SKY + 92, edge, c[1], false); write(state, side + 156, SKY + 74, 26, c[6], 0, false, 540); }
         float x = w - side - 66, t = SKY + 64;
         disc(x, t, ThorIcons.PLUS, ZOOM, 1, false); disc(x, t + 108, ThorIcons.MINUS, ZOOM, 0, false); disc(x, t + 216, ThorIcons.LOCK, FOLLOW, 0, follow); disc(x, t + 324, ThorIcons.PIN, PIN, 0, false);
         disc(x, t + 432, ThorIcons.LAYERS, MAPAREA, mapArea == 60 ? 62 : mapArea == 62 ? 61 : 60, false);
         if (!real) disc(x, t + 540, ThorIcons.PICTURE, PICTURE, 0, pic);
         int lost = store.num("dropped", 0);
-        if (chosen != null) {
+        if (chosen != null && chosen.kind == ThorStore.PIN_MINE) sheet(side + 16, w - side - 150, end - 16);
+        else if (gone != null && chosen == null) {
+            card(side + 16, end - 104, w - side - 150, end - 16, edge, c[1], false);
+            write("Removed: " + label(gone, goneArea), side + 40, end - 49, 32, c[5], 0, false, w - 2 * side - 400);
+            button(w - side - 330, end - 94, w - side - 160, end - 26, "Undo", null, UNDO, 0, true);
+        } else if (chosen != null) {
             card(side + 16, end - 104, w - side - 150, end - 16, edge, c[1], false);
             write(chosen.name, side + 40, end - 49, 32, c[5], 0, false, w - 2 * side - 620);
             button(w - side - 540, end - 94, w - side - 340, end - 26, "Lead me", null, LEAD, 0, false); button(w - side - 330, end - 94, w - side - 160, end - 26, "Remove", null, UNPIN, 0, false);
@@ -1112,7 +1123,7 @@ final class ThorPanel {
 
     private static final String[] KEYS = {"1234567890", "qwertyuiop", "asdfghjkl'", "zxcvbnm,.?"};
     private void keyboard() {
-        header(typing == 1 ? "Button name" : "Note", ""); keys = true;
+        header(typing == 1 ? "Button name" : typing == 3 ? "Pin name" : typing == 4 ? "Pin note" : "Note", ""); keys = true;
         float in = 38, box0 = 106, box1 = h - 650, room = w - 2 * in - 60;
         card(in, box0, w - in, box1, c[4], c[1], false);
         String s = typed + "|";
@@ -1140,10 +1151,11 @@ final class ThorPanel {
         else if (k == 10) {
             String s = typed.trim(); typed = null;
             if (typing == 1) { if (edited >= 0 && edited < store.buttons.size()) store.buttons.get(edited).name = s; }
+            else if (typing >= 3) { if (chosen != null) { if (typing == 3) { retitle(ThorStore.flat(s)); } else chosen.note = ThorStore.flat(s); store.changed(chosen); } }
             else if (noteAt < 0) { if (!s.isEmpty()) store.notes.add(0, s.startsWith("#") ? " " + s : s); }
             else if (noteAt < store.notes.size()) { if (s.isEmpty()) store.notes.remove(noteAt); else store.notes.set(noteAt, s.startsWith("#") ? " " + s : s); }
             store.touch();
-        } else if (typed.length() < (typing == 1 ? 24 : 400)) { typed += (char) k; caps = k == '.' || k == '?' || caps && k == ' '; }
+        } else if (typed.length() < (typing == 1 ? 24 : typing == 3 ? 40 : typing == 4 ? 160 : 400)) { typed += (char) k; caps = k == '.' || k == '?' || caps && k == ' '; }
         if (typed != null && typed.isEmpty()) caps = true;
     }
     private void type(int what, int at, String was) { typing = what; noteAt = at; typed = was; caps = was.isEmpty(); }
@@ -1151,7 +1163,7 @@ final class ThorPanel {
     // ---- touch ----
 
     private Zone hit(float x, float y) { for (int i = zones.size() - 1; i >= 0; i--) { Zone z = zones.get(i); if (x >= z.l && x < z.r && y >= z.t && y < z.b) return z; } return null; }
-    private boolean mapped() { return tab == MAP && typed == null && !ask; }
+    private boolean mapped() { return tab == MAP && typed == null && !ask && !listing; }
 
     /** Another finger down while one is held: a button of the player's is pressed all the same. False: not on one */
     boolean also(float px, float py) {
@@ -1171,9 +1183,12 @@ final class ThorPanel {
             float x = px / u, y = py / u;
             if (action == 0) {
                 if (dim) { dim = false; down = null; host.redraw(); return; }   // the first touch only wakes it
-                down = hit(x, y); downX = lastX = x; downY = lastY = y; dragged = false; pinch = 0;
+                placing = null; down = hit(x, y); downX = lastX = x; downY = lastY = y; dragged = false; pinch = 0;
                 if (down != null && down.id == BOX) { if (down.arg >> 4 == 15) host.rest(down.arg & 15); host.redraw(); return; }
                 if (down != null && (down.id == ACT || down.id == KEY)) { int id = down.id, arg = down.arg; if (id == ACT) host.act(arg & 255); else { key(arg); if (typed == null) { zones.clear(); down = null; } } }   // at once: the finger's lift would add delay
+            } else if (placing != null) {   // still held after it dropped a pin: the pin goes along
+                if (action == 2) { if (spread > 0 || Math.hypot(x - lastX, y - lastY) < 14 && !dragged) return; dragged = true; placing.x = wx(x); placing.z = wz(Math.max(SKY + 20, Math.min(low() - 24, y))); store.changed(placing); }
+                else { reveal(placing); placing = null; down = null; zones.clear(); }
             } else if (down != null && down.id == BOX) { slots(action, x);
             } else if (action == 2) {
                 if (spread > 0) {
@@ -1205,7 +1220,7 @@ final class ThorPanel {
     private void tap(Zone z, float x, float y) {
         int a = z.arg;
         switch (z.id) {
-            case TAB: tab = a; editing = false; edited = -1; chosen = null; fitStep = 0; break;
+            case TAB: tab = a; listing = false; gone = null; editing = false; edited = -1; chosen = null; fitStep = 0; break;
             case OFF: dim = true; break;
             case ASK: ask = false; host.coolFirst(a); break;
             case EDIT: if (edited >= 0) edited = -1; else editing = !editing; break;
@@ -1221,9 +1236,26 @@ final class ThorPanel {
             case DELETE: if (store.buttons.size() > 1) { store.buttons.remove(edited); edited = -1; store.touch(); } break;
             case ZOOM: zoomBy(a == 1 ? 1.5f : 1 / 1.5f); break;
             case FOLLOW: follow = !follow; break;
-            case PIN: if (place != null) { store.pin(place.area, ThorStore.PIN_MINE, place.x, place.z, "My pin " + (store.area(place.area).pins.size() + 1)); follow = true; } break;
+            case PIN:
+                if (place == null) { notice = "Hold any spot on the map to pin it"; noticeUntil = Long.MAX_VALUE / 2; break; }
+                mapArea = place.area; follow = true; gone = null; person = null; chosen = store.pin(place.area, ThorStore.PIN_MINE, place.x, place.z, "");
+                if (!store.on("held", false)) { store.put("held", 1); notice = "Pinned here. Hold any other spot to pin that"; noticeUntil = Long.MAX_VALUE / 2; }
+                break;
             case PICTURE: host.pickImage(); break;
-            case UNPIN: store.unpin(mapArea, chosen); chosen = null; break;
+            case UNPIN:
+                if (chosen == null) break;
+                goneArea = store.unpin(chosen); if (goneArea < 0) { chosen = null; break; }
+                gone = chosen; goneUntil = Long.MAX_VALUE / 2; chosen = null; goneLed = store.lead != null && store.lead.area == goneArea && store.lead.x == gone.x && store.lead.z == gone.z && gone.kind == ThorStore.PIN_MINE;
+                if (goneLed) store.follow(null, null);
+                break;
+            case UNDO: if (gone != null) { store.repin(goneArea, gone); chosen = mapArea == goneArea ? gone : null; gone = null; if (goneLed && chosen != null) lead(0); } break;
+            case PINTYPE: if (chosen != null) { boolean led = leading(chosen); chosen.type = a; store.changed(chosen); if (led) relabel(); } break;
+            case PINNAME: if (chosen != null) type(3, 0, chosen.name); break;
+            case PINNOTE: if (chosen != null) type(4, 0, chosen.note); break;
+            case PINLIST: listing = a == 1; scroll[MAP] = 0; chosen = null; gone = null; if (listing) store.all(); break;
+            case PINHIDE: store.put("hidepin" + a, store.on("hidepin" + a, false) ? 0 : 1); break;
+            case PINGO: if (a < listed.size()) { Mine m = listed.get(a); listing = false; mapArea = m.area; chosen = m.pin; lead(0); } break;
+            case PINSEE: if (a < listed.size()) { Mine m = listed.get(a); listing = false; mapArea = m.area; follow = false; mapX = m.pin.x; mapZ = m.pin.z; zoom = Math.max(zoom, 0.3f); chosen = m.pin; reveal(m.pin); } break;
             case MAPAREA: mapArea = a; follow = false; chosen = null; centre(); break;
             case SIDE: view = a; scroll[QUESTS] = 0; break;
             case QUEST: openQuest = openQuest == a ? -1 : a; break;
@@ -1278,12 +1310,12 @@ final class ThorPanel {
             l.area = b.area; l.x = b.x; l.z = b.z; l.rough = b.rough; l.flag = b.flag; l.block = ThorStore.block(b.flag); l.name = store.on("hidebosses", false) ? "An unbeaten boss" : b.name;
         } else if (a >> 20 == 2) { ThorStore.Spot s = store.places.get(i).list.get(k); l.area = s.area; l.x = s.x; l.z = s.z; l.name = s.name; }
         else if (a >> 20 == 3) { if (store.lead != null) show(store.lead); return; }
-        else { if (chosen == null) return; l.area = mapArea; l.x = chosen.x; l.z = chosen.z; l.name = chosen.name; }
+        else { if (chosen == null) return; l.area = mapArea; l.x = chosen.x; l.z = chosen.z; l.name = chosen.kind == ThorStore.PIN_MINE ? label(chosen, mapArea) : chosen.name; }
         store.put("path", "");   // the player's own pick: the path rests
         show(l);
     }
     private void show(ThorStore.Lead l) {
-        if (store.lead != l) store.lead(l); chosen = null; tab = MAP; editing = false; fitStep = 0; mapArea = l.area;
+        if (store.lead != l) store.lead(l); chosen = null; listing = false; tab = MAP; editing = false; fitStep = 0; mapArea = l.area;
         follow = place != null && place.area == l.area;
         if (follow) { double d = Math.max(60, Math.hypot(l.x - place.x, l.z - place.z)); zoom = (float) Math.max(0.05, Math.min(zoom, (Math.min(w / 2, (low() - SKY) / 2) - 120) / d)); }   // both in sight
         else { mapX = l.x; mapZ = l.z; zoom = 0.3f; }
@@ -1369,10 +1401,120 @@ final class ThorPanel {
         else if (mapArea <= 62) { mapX = ORIGIN_X + ThorMapArt.MAP / 2f; mapZ = ORIGIN_Z - ThorMapArt.MAP / 2f; zoom = 0.1f; }
     }
     private void choose(float x, float y) {
-        chosen = null; double near = 48;
-        for (ThorStore.Pin p : store.area(mapArea).pins) { double d = Math.hypot(sx(p.x) - x, sy(p.z, low() - 10) - y); if (d < near) { near = d; chosen = p; } }
+        chosen = null; gone = null; double near = 48;
+        for (ThorStore.Pin p : store.area(mapArea).pins) if (!hidden(p)) { double d = p.kind == ThorStore.PIN_MINE ? Math.hypot(sx(p.x) - x, sy(p.z, low() - 10) - 32 - y) * 0.8 : Math.hypot(sx(p.x) - x, sy(p.z, low() - 10) - y); if (d < near) { near = d; chosen = p; } }
+        if (chosen != null && chosen.kind == ThorStore.PIN_MINE) reveal(chosen);
         person = null; if (chosen == null && place != null && place.area == mapArea) for (ThorStore.Person q : store.around(place.area, place.x, place.z)) if (Math.hypot(sx(q.cx) - x, sy(q.cz, low() - 10) - y) < Math.max(40, q.r * zoom)) person = q;
     }
+    // ---- the player's own pins ----
+
+    static final String[] PINS = {"Pin", "Boss", "Loot", "Merchant", "Danger", "Later"}, ALSO = {"Graces", "Beaten", "People"};
+    private static final int[] PIN_ICONS = {ThorIcons.GEM, ThorIcons.SKULL, ThorIcons.CHEST, ThorIcons.POUCH, ThorIcons.ALERT, ThorIcons.SAND}, PIN_COLORS = {MINE, 0xFFEB6A5A, 0xFFF2C94C, 0xFF8FD36B, 0xFFFF9440, 0xFFC09BF5};
+    private static final class Mine { int area; ThorStore.Pin pin; double d; }
+    private final List<Mine> listed = new ArrayList<>(); private boolean listing;
+    private ThorStore.Pin placing, gone; private int goneArea; private long goneUntil; private boolean goneLed;
+
+    private boolean hidden(ThorStore.Pin p) {
+        int k = p.kind == ThorStore.PIN_MINE ? p.type : p.kind == ThorStore.PIN_GRACE ? 6 : p.kind == ThorStore.PIN_BOSS ? 7 : p.kind == ThorStore.PIN_FOLK ? 8 : -1;
+        return k >= 0 && store.on("hidepin" + k, false);
+    }
+    private float wx(float x) { return mapX + (x - w / 2) / zoom; }
+    private float wz(float y) { return mapZ + ((SKY + low() - 10) / 2 - y) / zoom; }
+    /** What it is called: the player's name for it, or what it is and the grace it is near */
+    String label(ThorStore.Pin p, int area) {
+        if (!p.name.isEmpty() || p.kind != ThorStore.PIN_MINE) return p.name;
+        String s = ""; double near = 500;
+        for (ThorStore.Pin o : store.area(area).pins) if (o.kind == ThorStore.PIN_GRACE) { double d = Math.hypot(o.x - p.x, o.z - p.z); if (d < near) { near = d; s = " near " + o.name; } }
+        return (p.type == 5 ? "Come back" : PINS[p.type]) + s;
+    }
+    private boolean leading(ThorStore.Pin p) { return store.lead != null && store.lead.flag == 0 && store.lead.x == p.x && store.lead.z == p.z; }
+    private void relabel() { store.lead.name = label(chosen, store.lead.area); store.lead(store.lead); }
+    private void retitle(String s) { boolean led = leading(chosen); chosen.name = s; if (led) relabel(); }
+
+    /** The finger has rested where it came down: a pin there. True when something came of it */
+    boolean hold() {
+        synchronized (store) {
+            if (dim || down == null || down.id != 0 || down.arg != 0 || dragged || pinch > 0 || placing != null || !mapped() || fitStep > 0 || mapArea == 0) return false;
+            choose(downX, downY);
+            if (chosen == null || chosen.kind != ThorStore.PIN_MINE) {
+                person = null; placing = chosen = store.pin(mapArea, ThorStore.PIN_MINE, wx(downX), wz(downY), ""); lastX = downX; lastY = downY; if (!store.on("held", false)) store.put("held", 1);
+            } else { down = null; zones.clear(); }
+            host.redraw(); return true;
+        }
+    }
+    /** Moves the map up when the pin would be behind its card, or off the side */
+    private void reveal(ThorStore.Pin p) {
+        float end = low() - 10, y = sy(p.z, end), top = end - 16 - sheetTall(p, w - 32 - 150 - 48) - 24; if (y <= top) return;
+        follow = false; mapZ -= (y - top) / zoom;
+    }
+    private void mark(ThorStore.Pin p, float end) {
+        float x = sx(p.x), y = sy(p.z, end), s = p == chosen ? 92 : 68; if (x < -50 || x > w + 50 || y < -10 || y > end + 90) return;
+        float mid = y - 0.4375f * s, head = y - 0.5625f * s;
+        icon(ThorIcons.MARK, x, mid - 0.5f, s * 1.13f, 0xFF000000, SOLID, 0); icon(ThorIcons.MARK, x, mid, s, p == chosen ? 0xFFFFFFFF : PIN_COLORS[p.type], SOLID, 0);
+        if (p == chosen) icon(ThorIcons.MARK, x, mid - 0.4f, s * 0.86f, PIN_COLORS[p.type], SOLID, 0);
+        icon(PIN_ICONS[p.type], x, head, s * 0.36f, 0xFF14100A, SOLID, 0);
+    }
+    private float sheetTall(ThorStore.Pin p, float wide) { return 100 + (p.note.isEmpty() ? 0 : wrap(p.note, 0, 0, 29, 0, wide - 48, false) + 4) + 104 + 12 + 66 + 16; }
+    /** The chosen pin: what it is, where, what the player wrote, and what can be done with it */
+    private void sheet(float l, float r, float b) {
+        ThorStore.Pin p = chosen; float t = b - sheetTall(p, r - l), y = t + 46, in = l + 16, room = r - l - 32;
+        card(l, t, r, b, PIN_COLORS[p.type], c[1], false); zone(l, t, r, b, 0, 1);
+        write(label(p, mapArea), l + 24, y, 34, c[4], 0, true, r - l - 48);
+        ThorStore.Lead at = new ThorStore.Lead(); at.area = mapArea; at.x = p.x; at.z = p.z; at.name = "";
+        write(leadWords(at), l + 24, y + 38, 28, c[6], 0, false, r - l - 48); y = t + 100;
+        if (!p.note.isEmpty()) y = wrap(p.note, l + 24, y + 22, 29, c[5], r - l - 48, true) - 18;
+        float gap = 8, one = (room - 5 * gap) / 6;
+        for (int i = 0; i < 6; i++) chip(in + i * (one + gap), y, one, 104, PIN_ICONS[i], PINS[i], PIN_COLORS[i], PINTYPE, i, p.type == i);
+        y += 116; one = (room - 3 * gap) / 4;
+        String[] s = {leading(p) ? "Leading" : "Lead me", "Name", p.note.isEmpty() ? "Add note" : "Edit note", "Remove"}; int[] id = {LEAD, PINNAME, PINNOTE, UNPIN};
+        for (int i = 0; i < 4; i++) button(in + i * (one + gap), y, in + i * (one + gap) + one, y + 66, s[i], null, id[i], 0, i == 0);
+    }
+    private void chip(float l, float t, float wide, float tall, int which, String s, int color, int id, int arg, boolean on) {
+        boolean p = held(id, arg); card(l, t, l + wide, t + tall, on || p ? color : edge, p ? c[2] : on ? mix(color, c[1], 0.24f) : c[1], false);
+        icon(which, l + wide / 2, t + tall * 0.36f, 44, on || p ? color : mix(color, c[1], 0.55f), SOLID, 0);
+        write(s, l + wide / 2, t + tall - 16, 26, on ? c[5] : c[6], 1, false, wide - 10); zone(l, t, l + wide, t + tall, id, arg);
+    }
+    /** All of the player's pins, the nearest first, those on other maps after; and which kinds the map shows */
+    private void pins(float end) {
+        listed.clear();
+        for (java.util.Map.Entry<Integer, ThorStore.Area> a : store.areas.entrySet()) for (ThorStore.Pin p : a.getValue().pins) {
+            if (p.kind == ThorStore.PIN_MINE) { Mine m = new Mine(); m.area = a.getKey(); m.pin = p; m.d = place != null && place.area == m.area ? Math.hypot(p.x - place.x, p.z - place.z) : 1e9 + m.area; listed.add(m); }
+        }
+        java.util.Collections.sort(listed, new java.util.Comparator<Mine>() { @Override public int compare(Mine a, Mine b) { return Double.compare(a.d, b.d); } });
+        g.save(); g.clipRect(0, TOP, w, end); float y = TOP - scroll[MAP], gap = 8, one = (w - 2 * M - 8 * gap) / 9;
+        write("Shown on the map. Tap to hide", M + 8, y + 34, 29, c[6], 0, false, w - 2 * M - 16); y += 52;
+        for (int i = 0; i < 9; i++) {
+            boolean own = i < 6; int k = own ? PIN_COLORS[i] : i == 6 ? GRACE : i == 7 ? HP : FOLK;
+            chip(M + i * (one + gap), y, one, 108, own ? PIN_ICONS[i] : i == 6 ? ThorIcons.SKILL : i == 7 ? ThorIcons.TICK : ThorIcons.SHIELD, (own ? PINS[i] : ALSO[i - 6]), k, PINHIDE, i, !store.on("hidepin" + i, false));
+        }
+        y += 132;
+        if (listed.isEmpty()) {
+            write("No pins of yours yet", w / 2, y + 110, 36, c[5], 1, true, w - 2 * M); write("Hold any spot on the map to drop one there", w / 2, y + 160, 31, c[6], 1, false, w - 2 * M);
+        }
+        for (int i = 0; i < listed.size(); i++) {
+            Mine m = listed.get(i); ThorStore.Pin p = m.pin; float tall = p.note.isEmpty() ? 100 : 136; boolean dull = hidden(p);
+            if (seen(y, y + tall, TOP, end)) {
+                boolean led = leading(p) && store.lead.area == m.area; card(M, y, w - M, y + tall - 12, led ? c[4] : edge, held(PINGO, i) ? c[2] : c[1], false);
+                float mid = y + (tall - 12) / 2; icon(PIN_ICONS[p.type], M + 50, mid, 50, dull ? mix(PIN_COLORS[p.type], c[1], 0.4f) : PIN_COLORS[p.type], SOLID, 0);
+                float x = M + 100, room = w - M - 190 - x; ThorStore.Lead at = new ThorStore.Lead(); at.area = m.area; at.x = p.x; at.z = p.z; at.name = "";
+                write(label(p, m.area), x, y + 40, 32, dull ? c[6] : c[5], 0, true, room);
+                write((led ? "Leading you there.  " : "") + (place != null && place.area == m.area ? leadWords(at) : areaName(m.area)), x, y + 74, 27, c[6], 0, false, room);
+                if (!p.note.isEmpty()) write(p.note, x, y + 109, 27, c[5], 0, false, room);
+                zone(M, Math.max(TOP, y), w - M - 170, Math.min(end, y + tall - 12), PINGO, i);
+                if (mid - 32 > TOP && mid + 32 < end) button(w - M - 164, mid - 32, w - M - 16, mid + 32, "Show", null, PINSEE, i, false);
+            }
+            y += tall;
+        }
+        if (!listed.isEmpty()) { write("Tap a pin to be led there", w / 2, y + 36, 28, c[6], 1, false, w - 2 * M); y += 50; }
+        g.restore(); reach = Math.max(0, y + scroll[MAP] - end + 20);
+        zone(0, 0, w, TOP, 0, 1); header("Your pins", ""); button(w - M - 200, 30, w - M, 92, "Map", null, PINLIST, 0, false);
+    }
+    // for the tests
+    float at(ThorStore.Pin p) { return sx(p.x); }
+    float markY() { return sy(chosen.z, low() - 10); }
+    void pick(ThorStore.Pin p) { chosen = p; }
+    void zoomTo(float k) { zoom = k; }
+    void chosenNote(String s) { chosen.note = s; reveal(chosen); }
     private void here(boolean yes) {
         if (!yes) { fitStep = 0; return; }
         if (place == null) return;

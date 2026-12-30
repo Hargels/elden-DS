@@ -17,7 +17,7 @@ import java.util.Set;
 /** What the second screen keeps: its settings, buttons, notes, quest ticks, pins and the ground walked, as text files in one folder; and the guide lists from the APK's assets */
 final class ThorStore {
     static final class Button { String name; int act; Button(String name, int act) { this.name = name; this.act = act; } }
-    static final class Pin { int kind; float x, z; String name; }
+    static final class Pin { int kind, type; float x, z; String name, note = ""; }   // type: what the player says is there
     static final int PIN_MINE = 0, PIN_GRACE = 1, PIN_BOSS = 2, PIN_DEATH = 3, PIN_FOLK = 4;
     static final class Quest { String name, start, warning; final List<String> steps = new ArrayList<>(); final List<Integer> flags = new ArrayList<>(); }
     static final class Region { String name; final List<Boss> bosses = new ArrayList<>(); }
@@ -66,7 +66,7 @@ final class ThorStore {
         try (FileOutputStream o = new FileOutputStream(t)) { for (String s : l) o.write((s + "\n").getBytes("UTF-8")); o.getFD().sync(); }
         if (!t.renameTo(f)) throw new IOException("cannot replace " + f);
     }
-    private static String flat(String s) { return s.replace('\t', ' ').replace('\n', ' '); }
+    static String flat(String s) { return s.replace('\t', ' ').replace('\n', ' '); }
 
     /** Each item's picture number in the game */
     final java.util.HashMap<Integer, Integer> icons = new java.util.HashMap<>();
@@ -333,7 +333,7 @@ final class ThorStore {
             String[] p = l.split("\t", -1);
             try {
                 if (p[0].equals("c")) for (int k = 1; k < p.length; k++) a.cells.add(Long.valueOf(p[k]));
-                else if (p[0].equals("p")) { Pin n = new Pin(); n.kind = Integer.parseInt(p[1]); n.x = Float.parseFloat(p[2]); n.z = Float.parseFloat(p[3]); n.name = p[4]; a.pins.add(n); }
+                else if (p[0].equals("p")) { Pin n = new Pin(); n.kind = Integer.parseInt(p[1]); n.x = Float.parseFloat(p[2]); n.z = Float.parseFloat(p[3]); n.name = p[4]; if (p.length > 6) { n.type = Math.max(0, Math.min(5, Integer.parseInt(p[5]))); n.note = p[6]; } a.pins.add(n); }
                 else if (p[0].equals("i")) { a.scale = Float.parseFloat(p[1]); a.dx = Float.parseFloat(p[2]); a.dz = Float.parseFloat(p[3]); }
             } catch (RuntimeException e) { /* a line edited by hand */ }
         }
@@ -351,12 +351,21 @@ final class ThorStore {
         a.dirty |= any;
         return any;
     }
-    synchronized void pin(int area, int kind, float x, float z, String name) {
+    synchronized Pin pin(int area, int kind, float x, float z, String name) {
         Area a = area(area);
         if (kind == PIN_DEATH) for (int i = a.pins.size() - 1; i >= 0; i--) if (a.pins.get(i).kind == PIN_DEATH) a.pins.remove(i);
-        Pin p = new Pin(); p.kind = kind; p.x = x; p.z = z; p.name = flat(name); a.pins.add(p); a.dirty = true;
+        Pin p = new Pin(); p.kind = kind; p.x = x; p.z = z; p.name = flat(name); a.pins.add(p); a.dirty = true; return p;
     }
-    synchronized void unpin(int area, Pin p) { Area a = area(area); a.pins.remove(p); a.dirty = true; }
+    /** The area a pin is in; -1: gone */
+    synchronized int home(Pin p) { for (java.util.Map.Entry<Integer, Area> a : areas.entrySet()) if (a.getValue().pins.contains(p)) return a.getKey(); return -1; }
+    synchronized int unpin(Pin p) { int i = home(p); if (i >= 0) { Area a = area(i); a.pins.remove(p); a.dirty = true; } return i; }
+    synchronized void repin(int area, Pin p) { if (p.kind == PIN_DEATH) for (Pin o : area(area).pins) if (o.kind == PIN_DEATH) return; area(area).pins.add(p); area(area).dirty = true; }
+    synchronized void changed(Pin p) { int i = home(p); if (i >= 0) area(i).dirty = true; }
+    /** Every area there is a file for, so that all pins are known */
+    synchronized void all() {
+        String[] l = dir.list(); if (l == null) return;
+        for (String s : l) if (s.startsWith("map-") && s.endsWith(".txt")) try { area(Integer.parseInt(s.substring(4, s.length() - 4))); } catch (NumberFormatException e) { /* not one of ours */ }
+    }
     /** An area turned out to lie at an offset of the world's frame: what was kept for it moves there */
     synchronized void move(int from, int to, float dx, float dz) {
         Area a = area(from), b = area(to);
@@ -389,7 +398,7 @@ final class ThorStore {
                 if (!a.dirty) continue;
                 List<String> l = new ArrayList<>();
                 if (a.scale != 0) l.add("i\t" + a.scale + "\t" + a.dx + "\t" + a.dz);
-                for (Pin p : a.pins) l.add("p\t" + p.kind + "\t" + p.x + "\t" + p.z + "\t" + p.name);
+                for (Pin p : a.pins) l.add("p\t" + p.kind + "\t" + p.x + "\t" + p.z + "\t" + p.name + (p.type != 0 || !p.note.isEmpty() ? "\t" + p.type + "\t" + p.note : ""));
                 StringBuilder s = new StringBuilder("c"); int n = 0;
                 for (Long c : a.cells) { s.append('\t').append(c); if (++n % 200 == 0) { l.add(s.toString()); s = new StringBuilder("c"); } }
                 if (s.length() > 1) l.add(s.toString());

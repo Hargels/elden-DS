@@ -22,6 +22,7 @@ Made for and tried on one AYN Thor Max. Other Thor models and other dual-screen 
 - **Quick slots:** your spell, weapons and items as the game shows them. Tap an item or spell to use it, tap a weapon to change to the next one, slide to pick, hold a spell to charge it.
 - **Warnings:** an item turns red at the edges on its last use and fully red when it is out. Torrent, spirit ashes and Memory of Grace are crossed out where the game does not allow them.
 - **Live map** with your position, graces and your own pins.
+- **Pins:** hold any spot on the map to drop one. Pick what it is (boss, loot, merchant, danger, come back later), give it a name and a note, and find them all in a list by distance.
 - **Status:** HP, FP, stamina, runes and dropped runes.
 - **Checklists that tick themselves:** bosses and graces from the game's progress, and about 1,500 weapons, armor pieces, talismans, spells and other things from your bag. Items stay ticked after you sell them, for each character. Expansion items are not in the list yet.
 - **Lead me there:** pick a boss, merchant, cave, golden seed or your own pin and the map shows the way, with the distance. Where only the area is known, it shows a circle.

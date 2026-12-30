@@ -851,10 +851,12 @@ String[] q = at.split(","); if (q.length == 3) try { gear.pick = Integer.parseIn
         @Override protected void onSizeChanged(int w, int h, int ow, int oh) { panel.size(w, h); }
         @Override protected void onDraw(Canvas c) { int n = c.save(); try { panel.draw(c, SystemClock.uptimeMillis()); } catch (RuntimeException e) { c.restoreToCount(n); fault("draw", e); } }
         @Override public boolean onTouchEvent(MotionEvent e) { try { return touched(e); } catch (RuntimeException x) { fault("touch", x); return true; } }
+        private final Runnable rest = new Runnable() { @Override public void run() { try { if (panel.hold()) performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); } catch (RuntimeException x) { fault("hold", x); } } };
         private boolean touched(MotionEvent e) {
             int a = e.getActionMasked(); touch = SystemClock.uptimeMillis(); if (a == MotionEvent.ACTION_DOWN || a == MotionEvent.ACTION_POINTER_DOWN) touched = SystemClock.uptimeMillis();
             float spread = e.getPointerCount() > 1 ? (float) Math.hypot(e.getX(0) - e.getX(1), e.getY(0) - e.getY(1)) : 0;
-            if (a == MotionEvent.ACTION_DOWN) panel.touch(0, e.getX(), e.getY(), 0);
+            if (a != MotionEvent.ACTION_MOVE) removeCallbacks(rest);
+            if (a == MotionEvent.ACTION_DOWN) { panel.touch(0, e.getX(), e.getY(), 0); postDelayed(rest, 420); }
             else if (a == MotionEvent.ACTION_POINTER_DOWN && panel.also(e.getX(e.getActionIndex()), e.getY(e.getActionIndex()))) return true;   // a second thumb on another button
             else if (a == MotionEvent.ACTION_UP) panel.touch(1, e.getX(), e.getY(), 0);
             else if (a == MotionEvent.ACTION_CANCEL) panel.touch(3, e.getX(), e.getY(), 0);
