@@ -108,6 +108,7 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
         if (store.on("picture", false)) work.post(loader);
         join = new ThorJoin(store); cache = a.getFilesDir();
         String path = a.getIntent().getStringExtra("game");
+        if (path != null) { Thread t = new Thread(new Loot(new File(path)), "thor-items"); t.setPriority(Thread.MIN_PRIORITY); t.setDaemon(true); t.start(); }
         if (path != null) { tiles = new Tiles(new File(path)); panel.art = tiles; }
     }
 
@@ -176,7 +177,7 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
     private int[] wanted = new int[0];
     private final HashSet<Integer> graces = new HashSet<>();
     private HashSet<Integer> flags; private int[] slots; private HashMap<Integer, Integer> counts;
-    private ThorData.Status status; private ThorData.Place place; private float lastX, lastZ, heading; private boolean moved;
+    private volatile ThorData.Status status; private ThorData.Place place; private float lastX, lastZ, heading; private boolean moved;
     private int ticks, headArea;
     private static String memory = "/proc/self/mem"; private String gearWas = null;
     private final ThorFolk folk = new ThorFolk(memory);
@@ -191,6 +192,19 @@ final class ThorScreen implements Application.ActivityLifecycleCallbacks, Displa
             try { read(); } catch (RuntimeException e) { if (ticks % 300 == 1) note("second screen: " + e); }
         }
     };
+
+    private boolean marked(int flag) { return graces.contains(flag) || store.bossNames.containsKey(flag); }
+
+    /** The item map's flags join the ones read; the panel gets the list. On the data thread */
+    private void listed(final java.util.List<ThorItems.Item> list) {
+        java.util.List<Integer> stock = ThorItems.stockFlags(list);
+        int[] all = java.util.Arrays.copyOf(wanted, wanted.length + list.size() + stock.size());
+        for (int i = 0; i < list.size(); i++) all[wanted.length + i] = list.get(i).flag;
+        for (int i = 0; i < stock.size(); i++) all[wanted.length + list.size() + i] = stock.get(i);
+        wanted = all;
+        ui.post(new Runnable() { @Override public void run() { panel.items = list; loot(""); } });
+    }
+    private void loot(String words) { panel.lootState = words; if (panel.tab == ThorPanel.MAP && !panel.dim && view != null) redraw(); }
 
     private void read() {
         long now = SystemClock.uptimeMillis();
@@ -248,8 +262,8 @@ String[] q = at.split(","); if (q.length == 3) try { gear.pick = Integer.parseIn
             HashSet<Integer> f = data.flags(wanted, now);
             if (f != null && !f.equals(flags)) {
                 if (flags != null && p != null) {
-                    int fresh = 0; for (Integer x : f) if (!flags.contains(x)) fresh++;
-                    if (fresh > 0 && fresh <= 3) for (Integer x : f) if (!flags.contains(x)) {   // more at once is another character's save
+                    int fresh = 0; for (Integer x : f) if (!flags.contains(x) && marked(x)) fresh++;
+                    if (fresh > 0 && fresh <= 3) for (Integer x : f) if (!flags.contains(x) && marked(x)) {   // more at once is another character's save
                         boolean g = graces.contains(x);
                         String name = g ? "Grace" : store.bossNames.get(x);
                         store.pin(p.area, g ? ThorStore.PIN_GRACE : ThorStore.PIN_BOSS, p.x, p.z, name);
@@ -636,6 +650,141 @@ String[] q = at.split(","); if (q.length == 3) try { gear.pick = Integer.parseIn
     private ThorJoin join; private Tiles tiles;
     private File cache;
     private final class Bars implements Runnable { final ThorHudArt h; Bars(ThorHudArt h) { this.h = h; } @Override public void run() { panel.hud = h; if ((panel.tab == ThorPanel.HOME || panel.tab == ThorPanel.SETTINGS) && !panel.dim) redraw(); } }
+    /** The item map's list: from the file of an earlier run, else read once from the game package and the running game. Each step is shown and written to items-report.txt */
+    private final class Loot implements Runnable, ThorData.Log {
+        private static final String FILE = "map-v12.tsv";
+        private final File game;
+        private final long begun = SystemClock.uptimeMillis();
+        private java.io.FileWriter report;
+        Loot(File game) { this.game = game; }
+        private void say(final String s) { ui.post(new Runnable() { @Override public void run() { loot(s); } }); }
+        private void report(String s) {
+            note("second screen: item map: " + s);
+            if (report != null) try { report.write((SystemClock.uptimeMillis() - begun) / 1000 + "s  " + s + "\n"); report.flush(); } catch (IOException e) { report = null; }
+        }
+        @Override public void line(String s) { say(s); report(s); }
+        @Override public void run() {
+            try {
+                File kept = new File(store.dir, FILE);
+                java.util.List<ThorItems.Item> list = kept.isFile() ? ThorItems.load(ThorStore.lines(new java.io.FileInputStream(kept))) : null;
+                if (list == null || list.isEmpty()) {
+                    report = new java.io.FileWriter(new File(store.dir, "items-report.txt"));
+                    list = read();
+                }
+                if (list == null) return;
+                final java.util.List<ThorItems.Item> ready = list;
+                work.post(new Runnable() { @Override public void run() { listed(ready); } });
+            } catch (InterruptedException e) { /* the game is going */ }
+            catch (Throwable e) { report(android.util.Log.getStackTraceString(e)); say("Item map failed: see items-report.txt"); }   // nothing here may end the game
+            finally { if (report != null) try { report.close(); } catch (IOException e) { /* written as far as it got */ } }
+        }
+        private java.util.List<ThorItems.Item> read() throws IOException, InterruptedException {
+            say("Item map: waiting for your character");
+            while (status == null) Thread.sleep(5000);   // in the world the game's tables are loaded
+            line("Item map: listing game files");
+            System.loadLibrary("er_dcx"); System.loadLibrary("thormap");
+            java.util.Map<String, Object[]> msbs = new java.util.TreeMap<>(), texts = new java.util.TreeMap<>(), talks = new java.util.TreeMap<>();
+            ThorItems.files(game, msbs, texts, talks);
+            report(msbs.size() + " map files, " + texts.size() + " text files " + texts.keySet() + ", " + talks.size() + " talk files");
+            java.util.List<ThorItems.Found> found = new java.util.ArrayList<>();
+            java.util.Map<Integer, java.util.Map<Integer, float[]>> foes = new java.util.LinkedHashMap<>();
+            int bad = 0, done = 0, badFoes = 0;
+            java.util.Map<Integer, java.util.List<ThorFormats.Person>> folk = new java.util.LinkedHashMap<>();
+            for (java.util.Map.Entry<String, Object[]> e : msbs.entrySet()) {
+                if (done++ % 50 == 0) say("Item map: reading map " + done + " of " + msbs.size());
+                int block = ThorItems.block(e.getKey());
+                try {
+                    byte[] map = bytes(e.getValue());
+                    ThorItems.add(found, block, ThorFormats.treasures(map));
+                    try { java.util.List<ThorFormats.Person> who = ThorFormats.people(map); if (!who.isEmpty() && !folk.containsKey(block)) folk.put(block, who); }
+                    catch (IOException | RuntimeException x) { if (badFoes++ < 5) report(e.getKey() + " people: " + x); }
+                    try { java.util.Map<Integer, float[]> at = ThorFormats.characters(map, store.bossNames.keySet()); if (!at.isEmpty() && !foes.containsKey(block)) foes.put(block, at); }
+                    catch (IOException | RuntimeException x) { if (badFoes++ < 5) report(e.getKey() + " characters: " + x); }
+                } catch (IOException | RuntimeException x) { if (bad++ < 5) report(e.getKey() + ": " + x); }
+            }
+            report(found.size() + " treasures, " + bad + " maps unread");
+            if (found.isEmpty()) { say(msbs.isEmpty() ? "Item map: no map files in your game" : "Item map: map files could not be read"); return null; }
+            line("Item map: reading item names");
+            java.util.Map<Integer, java.util.Map<Integer, String>> names = new HashMap<>();
+            String[] files = {"GoodsName", "WeaponName", "ProtectorName", "AccessoryName", "GemName", "PlaceName", "NpcName"};
+            for (java.util.Map.Entry<String, Object[]> t : texts.entrySet()) {
+                try {
+                    java.util.Map<String, byte[]> in = new java.util.TreeMap<>(ThorFormats.bundle(bytes(t.getValue())));
+                    for (java.util.Map.Entry<String, byte[]> f : in.entrySet()) for (int k = 0; k < files.length; k++) {
+                        if (!f.getKey().startsWith(files[k])) continue;
+                        java.util.Map<Integer, String> to = names.get(k + 1);
+                        if (to == null) names.put(k + 1, to = new HashMap<Integer, String>());
+                        ThorFormats.texts(f.getValue(), to);
+                    }
+                } catch (IOException | RuntimeException x) { report(t.getKey() + ": " + x); }   // those items go unnamed
+            }
+            line("Item map: searching memory for the game's tables");
+            ThorItems.Search how = new ThorItems.Search();
+            ThorItems.Tables t = ThorItems.tables("/proc/self/maps", memory, "/proc/self/pagemap",
+                    (int) android.system.Os.sysconf(android.system.OsConstants._SC_PAGESIZE), found, System.currentTimeMillis() + 300000, how, this);
+            report("searched " + (how.scanned >> 20) + " MB of " + how.regions + " regions: names " + how.names + " times, " + how.tables + " tables" + (how.late ? ", out of time" : ""));
+            report("tables: loot " + (t.lots != null) + ", graces " + (t.graces != null) + ", map points " + (t.marks != null) + ", block places " + (t.convs != null) + ", characters " + (t.npcs != null) + ", enemy loot " + (t.enemy != null) + ", shops " + (t.shops != null));
+            java.util.List<ThorItems.Item> list = t.lots == null ? new java.util.ArrayList<ThorItems.Item>() : ThorItems.join(found, t.lots, names);
+            report(list.size() + " items");
+            java.util.Map<Integer, String> places = names.get(6);
+            if (t.graces != null) ThorItems.points(list, t.graces, places, ThorItems.GRACE);
+            ThorItems.bosses(list, foes, store.bossNames);
+            if (t.marks != null) ThorItems.points(list, t.marks, places, ThorItems.PLACE);
+            if (t.npcs != null) {
+                java.util.Map<Integer, java.util.List<int[]>> shops = t.shops == null ? new HashMap<Integer, java.util.List<int[]>>() : shopsOf(talks, folk, t.shops.keySet());
+                if (t.shops != null) ThorItems.price(t.shops, t.prices);
+                ThorItems.people(list, folk, t.npcs, names.get(7), new HashSet<String>(store.bossNames.values()), shops, t.shops, names);
+                ThorItems.drops(list, folk, t.npcs, t.enemy, t.lots, names);
+                HashSet<Integer> told = new HashSet<>();   // which blocks of shop rows each merchant's script names
+                for (java.util.List<ThorFormats.Person> l : folk.values()) for (ThorFormats.Person c : l) {
+                    java.util.List<int[]> s = shops.get(c.talk); ThorFormats.Npc n = t.npcs.get(c.npc);
+                    if (s == null || s.isEmpty() || n == null || !told.add(c.talk)) continue;
+                    StringBuilder b = new StringBuilder(); for (int[] r : s) b.append(' ').append(r[0]).append('-').append(r[1]);
+                    report("talk " + c.talk + " (" + (names.get(7) == null ? "?" : names.get(7).get(n.name)) + ", character " + c.npc + "):" + b);
+                }
+                int sellers = 0; StringBuilder none = new StringBuilder();
+                for (ThorItems.Item i : list) {
+                    if (i.cat != ThorItems.PERSON) continue;
+                    if (!i.wares.isEmpty()) { sellers++; report(i.name + " sells " + i.wares.split(", ").length + " things"); }
+                    else if (ThorItems.sells(i.name)) none.append(none.length() == 0 ? "" : ", ").append(i.name);
+                }
+                report((t.shops == null ? 0 : t.shops.size()) + " shop rows, " + sellers + " characters with stock" + (none.length() == 0 ? "" : "; merchants without: " + none));
+            }
+            if (t.convs != null) ThorItems.world(list, t.convs);
+            ThorItems.pictures(list, t.pictures);
+            int pictured = 0; for (ThorItems.Item i : list) if (!i.pics.isEmpty()) pictured++;
+            report("picture tables " + t.pictures.size() + " of " + ThorFormats.EQUIP.length + ", " + pictured + " entries with pictures");
+            int[] count = new int[ThorItems.CATS.length]; for (ThorItems.Item i : list) count[i.cat]++;
+            report("listed " + java.util.Arrays.toString(count) + " of " + java.util.Arrays.toString(ThorItems.CATS) + "; bosses known " + store.bossNames.size());
+            if (list.isEmpty()) { say("Item map: the game's tables were not found"); return null; }
+            if (t.all()) store.write(FILE, ThorItems.save(list));   // an incomplete list is read again next time
+            return list;
+        }
+        /** The shops opened by the talk scripts of the characters placed: script number to its shops */
+        private java.util.Map<Integer, java.util.List<int[]>> shopsOf(java.util.Map<String, Object[]> talks, java.util.Map<Integer, java.util.List<ThorFormats.Person>> folk, java.util.Set<Integer> rows) {
+            line("Item map: reading what merchants sell");
+            HashSet<Integer> wanted = new HashSet<>();
+            for (java.util.List<ThorFormats.Person> l : folk.values()) for (ThorFormats.Person c : l) if (c.talk > 0) wanted.add(c.talk);
+            java.util.Map<Integer, java.util.List<int[]>> out = new HashMap<>();
+            int bad = 0, shops = 0;
+            for (java.util.Map.Entry<String, Object[]> f : talks.entrySet()) {
+                try {
+                    for (java.util.Map.Entry<String, byte[]> e : ThorFormats.bundle(bytes(f.getValue())).entrySet()) {
+                        String n = e.getKey().toLowerCase(java.util.Locale.ROOT);
+                        if (!n.matches("t\\d{1,9}\\.esd")) continue;
+                        int id = Integer.parseInt(n.substring(1, n.length() - 4));
+                        if (!wanted.contains(id) || out.containsKey(id)) continue;
+                        java.util.List<int[]> s = ThorFormats.shops(e.getValue(), rows);
+                        out.put(id, s); shops += s.size();
+                    }
+                } catch (IOException | RuntimeException x) { if (bad++ < 5) report(f.getKey() + ": " + x); }
+            }
+            report(out.size() + " of " + wanted.size() + " talk scripts read, " + shops + " shops in them, " + bad + " files unread");
+            return out;
+        }
+        private byte[] bytes(Object[] file) throws IOException { return ThorMapArt.dcx(((Nup) file[0]).read((Nup.Node) file[1], -1)); }
+    }
+
     private final class Tiles implements ThorPanel.Art, Runnable {
         private static final int KEEP = 240, WAIT = 180;
         private final File from; private final ThorMapArt art = new ThorMapArt(ThorScreen.this);

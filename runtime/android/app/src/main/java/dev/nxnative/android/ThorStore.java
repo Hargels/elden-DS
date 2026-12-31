@@ -61,7 +61,7 @@ final class ThorStore {
         if (f.isFile()) try { return lines(new FileInputStream(f)); } catch (IOException e) { /* as new */ }
         return new ArrayList<>();
     }
-    private void write(String name, List<String> l) throws IOException {   // whole or not at all
+    void write(String name, List<String> l) throws IOException {   // whole or not at all
         File t = new File(dir, name + ".tmp"), f = new File(dir, name);
         try (FileOutputStream o = new FileOutputStream(t)) { for (String s : l) o.write((s + "\n").getBytes("UTF-8")); o.getFD().sync(); }
         if (!t.renameTo(f)) throw new IOException("cannot replace " + f);
@@ -282,7 +282,7 @@ final class ThorStore {
     // ---- where the map leads ----
 
     volatile Lead lead;
-    synchronized void lead(Lead l) { lead = l; put("lead", l == null ? "" : l.area + "|" + l.x + "|" + l.z + "|" + (l.rough ? 1 : 0) + "|" + l.flag + "|" + l.block + "|" + l.name); }
+    synchronized void lead(Lead l) { lead = l; put("leaditem", ""); put("lead", l == null ? "" : l.area + "|" + l.x + "|" + l.z + "|" + (l.rough ? 1 : 0) + "|" + l.flag + "|" + l.block + "|" + l.name); }
     /** The block a boss's own room is in (30020800: 300200), 0 for those under the open sky */
     static int block(int flag) { return flag > 0 && flag < 100000000 ? flag / 1000000 * 10000 + flag / 10000 % 100 * 100 : 0; }
 

@@ -23,6 +23,7 @@ Made for and tried on one AYN Thor Max. Other Thor models and other dual-screen 
 - **Warnings:** an item turns red at the edges on its last use and fully red when it is out. Torrent, spirit ashes and Memory of Grace are crossed out where the game does not allow them.
 - **Live map** with your position, graces and your own pins.
 - **Pins:** hold any spot on the map to drop one. Pick what it is (boss, loot, merchant, danger, come back later), give it a name and a note, and find them all in a list by distance.
+- **Item map:** treasures lying in the world, every site of grace, bosses, named places and characters, read from your own game, with filters, search and check-off. It also shows what enemies drop once and what merchants sell, and **Lead me there** works on anything chosen, with a hint when it is above or below you; each card says where the thing is from the nearest grace or place and shows the game's own picture of it (close in, pins do too); **Show** also leads to the nearest unlit grace. Gifts and repeating drops are not in it. Tap **Show** on the map.
 - **Status:** HP, FP, stamina, runes and dropped runes.
 - **Checklists that tick themselves:** bosses and graces from the game's progress, and about 1,500 weapons, armor pieces, talismans, spells and other things from your bag. Items stay ticked after you sell them, for each character. Expansion items are not in the list yet.
 - **Lead me there:** pick a boss, merchant, cave, golden seed or your own pin and the map shows the way, with the distance. Where only the area is known, it shows a circle.
